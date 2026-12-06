@@ -1,0 +1,14 @@
+.git
+.env
+.env.*
+node_modules
+vendor
+.nuxt
+.output
+database/*.sqlite*
+storage/logs/*
+storage/app/private/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+npm-debug.log*

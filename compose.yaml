@@ -1,0 +1,30 @@
+services:
+  web:
+    build: .
+    env_file: .env.docker
+    ports:
+      - "127.0.0.1:8085:80"
+    volumes:
+      - db:/var/lib/nabupodcast
+      - media:/var/www/html/storage/app/private
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1/up"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+  worker:
+    build: .
+    env_file: .env.docker
+    command: ["php","artisan","queue:work","--tries=1","--timeout=1800"]
+    volumes:
+      - db:/var/lib/nabupodcast
+      - media:/var/www/html/storage/app/private
+    depends_on:
+      web:
+        condition: service_healthy
+    stop_grace_period: 31m
+    restart: unless-stopped
+volumes:
+  db:
+  media:

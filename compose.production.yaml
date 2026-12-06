@@ -1,0 +1,61 @@
+name: nabupodcast
+services:
+  web:
+    image: nabupodcast:0.2.1
+    build:
+      context: .
+      dockerfile: Dockerfile.production
+    env_file: .env.production
+    volumes:
+      - db:/var/lib/nabupodcast
+      - media:/var/www/html/storage/app/private
+    networks:
+      - default
+      - coolify
+      - model_network
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: coolify
+      traefik.http.routers.nabupodcast-https.rule: Host(`cast.nabuxai.com`)
+      traefik.http.routers.nabupodcast-https.entrypoints: https
+      traefik.http.routers.nabupodcast-https.tls: "true"
+      traefik.http.routers.nabupodcast-https.tls.certresolver: letsencrypt
+      traefik.http.routers.nabupodcast-https.service: nabupodcast
+      traefik.http.services.nabupodcast.loadbalancer.server.port: "80"
+      traefik.http.routers.nabupodcast-http.rule: Host(`cast.nabuxai.com`)
+      traefik.http.routers.nabupodcast-http.entrypoints: http
+      traefik.http.routers.nabupodcast-http.service: nabupodcast
+      traefik.http.routers.nabupodcast-http.middlewares: nabupodcast-redirect
+      traefik.http.middlewares.nabupodcast-redirect.redirectscheme.scheme: https
+      traefik.http.middlewares.nabupodcast-redirect.redirectscheme.permanent: "true"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1/up"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+    mem_limit: 384m
+    cpus: 0.75
+  worker:
+    image: nabupodcast:0.2.1
+    env_file: .env.production
+    command: ["php","artisan","queue:work","--tries=1","--timeout=1800"]
+    volumes:
+      - db:/var/lib/nabupodcast
+      - media:/var/www/html/storage/app/private
+    depends_on:
+      web:
+        condition: service_healthy
+    stop_grace_period: 31m
+    restart: unless-stopped
+    mem_limit: 384m
+    cpus: 0.75
+volumes:
+  db:
+  media:
+networks:
+  coolify:
+    external: true
+  model_network:
+    external: true
+    name: de5lmm5tewiy3kfyjz7y6tl8
