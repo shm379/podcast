@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0 — Public listening room
+- Public episode directory, search and language filters, individual listening pages and site-wide RSS.
+- Published audio is accessible without accounts; scripts, drafts, emails and unpublished audio remain private.
+- Creator studio links to the public episode after explicit publication.
+
 ## 0.2.2 — Studio boot fix
 - Isolated Nuxt public assets from Laravel public files; build rejects duplicated PHP and recursive directories.
 - Hardened Apache studio directory and health checks; disabled public PHP error display.

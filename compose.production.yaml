@@ -1,7 +1,7 @@
 name: nabupodcast
 services:
   web:
-    image: nabupodcast:0.2.2
+    image: nabupodcast:0.3.0
     build:
       context: .
       dockerfile: Dockerfile.production
@@ -37,7 +37,7 @@ services:
     mem_limit: 384m
     cpus: 0.75
   worker:
-    image: nabupodcast:0.2.2
+    image: nabupodcast:0.3.0
     env_file: .env.production
     command: ["php","artisan","queue:work","--tries=1","--timeout=1800"]
     volumes:

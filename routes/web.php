@@ -1,10 +1,14 @@
 <?php
 
+use App\Http\Controllers\PodcastCatalogController as Catalog;
 use App\Http\Controllers\SourceController as Source;
 use App\Http\Controllers\StudioController as Studio;
 use Illuminate\Support\Facades\Route;
 
-Route::redirect('/', '/app/');
+Route::get('/', [Catalog::class, 'index'])->name('catalog.index');
+Route::get('/podcasts.xml', [Catalog::class, 'feed'])->name('catalog.feed');
+Route::get('/podcasts/{episode}', [Catalog::class, 'show'])->whereNumber('episode')->name('catalog.show');
+Route::get('/podcasts/{episode}/audio', [Catalog::class, 'audio'])->whereNumber('episode')->name('catalog.audio');
 Route::get('/app/{path?}', function () {
     $file = public_path('app/index.html');
     abort_unless(is_file($file), 503, 'Build the studio with npm run build.');

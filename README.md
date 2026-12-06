@@ -50,3 +50,6 @@ Copy .env.docker.example to .env.docker, generate APP_KEY with php artisan key:g
 
 ## Private production deployment
 For offline speech, set PODCAST_TTS_DRIVER=espeak and install espeak-ng. It supports nine script languages with basic synthesized voices, not neural-quality voice cloning. Switch to the OpenAI-compatible driver for higher-quality configured providers. Create a private account with php artisan podcast:create-user user@example.com; public registration stays disabled. The production Compose configuration attaches the web container to the existing Coolify Traefik network for HTTPS on cast.nabuxai.com; the worker stays private. Trusted proxy addresses must match the deployment network.
+
+## Public listening room (0.3)
+The public homepage at / lists published episodes and supports search, language filters, and playback. Every published episode has a shareable /podcasts/{id} page and /podcasts/{id}/audio MP3 endpoint. /podcasts.xml provides a directory-wide RSS feed. Explicitly publishing in the studio makes an episode public; unpublishing removes it from the directory and revokes origin audio access. Drafts, scripts, private email addresses and unpublished audio are excluded. Registration remains off by default, while public listening requires no account.

@@ -254,7 +254,7 @@ class StudioController extends Controller
         $xml->writeAttribute('version', '2.0');
         $xml->startElement('channel');
         $xml->writeElement('title', $u->name.' — NabuPodcast');
-        $xml->writeElement('link', url('/app/'));
+        $xml->writeElement('link', route('catalog.index'));
         $xml->writeElement('description', 'Episodes created with NabuPodcast.');
         $xml->writeElement('language', $episodes->first()?->language ?? 'en');
         foreach ($episodes as $e) {
@@ -265,6 +265,7 @@ class StudioController extends Controller
             $xml->startElement('item');
             $xml->writeElement('title', $e->title);
             $xml->writeElement('description', $e->description ?? '');
+            $xml->writeElement('link', route('catalog.show', $e->id));
             $xml->writeElement('guid', $url);
             $xml->writeElement('pubDate', $e->published_at->toRfc2822String());
             $xml->startElement('enclosure');
