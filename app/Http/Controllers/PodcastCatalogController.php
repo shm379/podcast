@@ -56,7 +56,7 @@ class PodcastCatalogController extends Controller
         ])->header('Cache-Control', 'no-store');
     }
 
-    private function findPublic(int $episode, bool $audio = false): Episode
+    private function findPublic(int $episode): Episode
     {
         $item = $this->published()->where('episodes.id', $episode)
             ->select([...$this->publicFields(), 'episodes.audio_path'])->firstOrFail();
@@ -76,7 +76,7 @@ class PodcastCatalogController extends Controller
 
     public function audio(int $episode)
     {
-        $item = $this->findPublic($episode, true);
+        $item = $this->findPublic($episode);
 
         return response()->file(Storage::disk('local')->path($item->audio_path), [
             'Content-Type' => 'audio/mpeg', 'Cache-Control' => 'no-store', 'X-Content-Type-Options' => 'nosniff',

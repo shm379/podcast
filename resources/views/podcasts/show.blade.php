@@ -1,6 +1,8 @@
 @extends('podcasts.layout')
-@section('title'){{ $episode->title }} — NabuPodcast@endsection
-@section('description'){{ Str::limit($episode->description ?? '',160) }}@endsection
+@section('title'){{ $episode->title }} — NabuPodcast
+@endsection
+@section('description'){{ Str::limit($episode->description ?? '',160) }}
+@endsection
 @section('metadata')
 <link rel="canonical" href="{{ route('catalog.show',$episode->id) }}">
 <meta property="og:type" content="website">
