@@ -8,6 +8,7 @@
 </div>
 <div class="hero-art" aria-hidden="true"><div class="ring ring-one"></div><div class="ring ring-two"></div><div class="ring ring-three"></div><div class="hero-wave">@foreach([16,28,46,74,108,66,125,95,50,82,40,24,14] as $height)<span style="--bar:{{ $height }}px"></span>@endforeach</div><span class="art-label">NABU / ON AIR</span></div>
 </section>
+<section class="section" style="margin-bottom:40px"><div class="section-head"><div><div class="kicker">GLOBAL DISCOVERY</div><h2>Explore the world's top podcasts</h2><p class="muted">Browse market charts and discover shows from original publishers.</p></div><a class="button primary" href="{{ route('world.index') }}">World charts ↗</a></div></section>
 <section id="episodes" class="section">
 <div class="section-head"><div><div class="kicker">THE LIBRARY</div><h2>Published episodes</h2></div><span class="muted">{{ $episodes->total() }} {{ Str::plural('episode', $episodes->total()) }}</span></div>
 <form class="filters" method="get" action="{{ route('catalog.index') }}#episodes">
