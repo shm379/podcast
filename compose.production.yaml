@@ -1,7 +1,7 @@
 name: nabupodcast
 services:
   web:
-    image: nabupodcast:0.2.1
+    image: nabupodcast:0.2.2
     build:
       context: .
       dockerfile: Dockerfile.production
@@ -29,7 +29,7 @@ services:
       traefik.http.middlewares.nabupodcast-redirect.redirectscheme.scheme: https
       traefik.http.middlewares.nabupodcast-redirect.redirectscheme.permanent: "true"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1/up"]
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1/up >/dev/null && curl -fsS http://127.0.0.1/app/ | grep -q 'NabuPodcast Studio'"]
       interval: 15s
       timeout: 5s
       retries: 10
@@ -37,7 +37,7 @@ services:
     mem_limit: 384m
     cpus: 0.75
   worker:
-    image: nabupodcast:0.2.1
+    image: nabupodcast:0.2.2
     env_file: .env.production
     command: ["php","artisan","queue:work","--tries=1","--timeout=1800"]
     volumes:

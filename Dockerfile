@@ -26,5 +26,8 @@ RUN composer install --no-dev --no-interaction --prefer-dist --optimize-autoload
 COPY --from=frontend /build/public/app ./public/app
 COPY docker/entrypoint.sh /usr/local/bin/podcast-entrypoint
 RUN chmod +x /usr/local/bin/podcast-entrypoint
+RUN printf '%s\n' '<Directory /var/www/html/public/app>' '    DirectoryIndex disabled' '    DirectoryIndex index.html' '    AllowOverride None' '    Options -Indexes' '    <FilesMatch "\.php[0-9]*$">' '        Require all denied' '    </FilesMatch>' '</Directory>' > /etc/apache2/conf-available/podcast-studio.conf \
+    && a2enconf podcast-studio \
+    && printf 'display_errors=Off\nlog_errors=On\n' > /usr/local/etc/php/conf.d/zz-podcast-security.ini
 ENTRYPOINT ["podcast-entrypoint"]
 CMD ["apache2-foreground"]

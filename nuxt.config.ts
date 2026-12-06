@@ -1,5 +1,8 @@
+import { fileURLToPath } from 'node:url'
+
 export default defineNuxtConfig({
   srcDir: 'resources/nuxt/',
+  dir: { public: fileURLToPath(new URL('./resources/nuxt/static/', import.meta.url)) },
   ssr: false,
   devtools: { enabled: false },
   app: { baseURL: '/app/', head: { title: 'NabuPodcast Studio', meta: [{name:'description',content:'Create, render and publish your podcasts.'}] } },

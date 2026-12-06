@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2 — Studio boot fix
+- Isolated Nuxt public assets from Laravel public files; build rejects duplicated PHP and recursive directories.
+- Hardened Apache studio directory and health checks; disabled public PHP error display.
+
 ## 0.2.1 — Private hosting
 - Offline speech option with eSpeak NG, private user provisioning and HTTPS reverse-proxy support.
 - Isolated production deployment for cast.nabuxai.com.
