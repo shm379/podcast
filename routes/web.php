@@ -6,6 +6,7 @@ use App\Http\Controllers\StudioController as Studio;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', [Catalog::class, 'index'])->name('catalog.index');
+Route::get('/world', [\App\Http\Controllers\WorldPodcastController::class, 'index'])->middleware('throttle:60,1')->name('world.index');
 Route::get('/podcasts.xml', [Catalog::class, 'feed'])->name('catalog.feed');
 Route::get('/podcasts/{episode}', [Catalog::class, 'show'])->whereNumber('episode')->name('catalog.show');
 Route::get('/podcasts/{episode}/audio', [Catalog::class, 'audio'])->whereNumber('episode')->name('catalog.audio');
