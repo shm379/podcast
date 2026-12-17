@@ -1,0 +1,34 @@
+name: Resolve compatible PHP dependencies
+on:
+  push:
+    branches: ['ci/consolidated-composer-resolution']
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '7.4'
+          extensions: mbstring, dom, sqlite3, pdo_sqlite
+          tools: composer:2.2
+          coverage: none
+      - name: Resolve requested updates
+        run: composer update laravel/framework facade/ignition league/flysystem guzzlehttp/guzzle guzzlehttp/psr7 symfony/http-kernel symfony/routing --with-all-dependencies --prefer-dist --no-interaction --no-progress --no-scripts
+      - run: composer validate --no-check-publish
+      - run: cp .env.example .env
+      - run: php artisan key:generate
+      - run: php artisan package:discover
+      - run: vendor/bin/phpunit
+      - uses: actions/upload-artifact@v4
+        with:
+          name: resolved-composer-lock
+          path: composer.lock
+      - name: Emit lockfile for reviewed import
+        run: |
+          echo LOCKFILE_BASE64_BEGIN
+          base64 -w 1000 composer.lock
+          echo LOCKFILE_BASE64_END
