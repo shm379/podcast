@@ -5,6 +5,36 @@ on:
 permissions:
   contents: read
 jobs:
+  isolated-mix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --legacy-peer-deps --ignore-scripts
+        env:
+          NODE_OPTIONS: --openssl-legacy-provider
+      - run: |
+          mkdir -p tools/mix
+          node -e "require('fs').writeFileSync('tools/mix/package.json', JSON.stringify({private:true,dependencies:{'laravel-mix':'6.0.49','webpack':'5.99.9','webpack-cli':'4.10.0','sass-loader':'12.6.0','resolve-url-loader':'5.0.0','postcss':'8.5.6','sass':'1.77.8'}},null,2))"
+          npm install --prefix tools/mix --legacy-peer-deps --ignore-scripts
+          node -e "console.log(require.resolve('webpack/lib/SizeFormatHelpers',{paths:[process.cwd()+'/tools/mix']}))"
+      - run: node tools/mix/node_modules/laravel-mix/bin/cli.js --production
+      - run: npm run nuxt:build
+        env:
+          NODE_OPTIONS: --openssl-legacy-provider
+      - run: npm test -- --runInBand
+        env:
+          NODE_OPTIONS: --openssl-legacy-provider
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-mix-candidate
+          path: |
+            tools/mix/package.json
+            tools/mix/package-lock.json
   mix:
     runs-on: ubuntu-latest
     timeout-minutes: 20
