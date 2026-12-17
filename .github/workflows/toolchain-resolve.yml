@@ -13,6 +13,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          ref: cb5cf918fb461286ed1d8f87939761d0943d42e2
       - uses: actions/setup-node@v4
         with:
           node-version: '16'
@@ -55,8 +56,8 @@ jobs:
           const mix = require('laravel-mix')
           const root = path.resolve(__dirname, '../..')
           mix.setPublicPath(path.join(root, 'public'))
-            .js(path.join(root, 'resources/js/app.js'), path.join(root, 'public/js'))
-            .sass(path.join(root, 'resources/sass/app.scss'), path.join(root, 'public/css'), {
+            .js(path.join(root, 'resources/js/app.js'), 'js/app.js')
+            .sass(path.join(root, 'resources/sass/app.scss'), 'css/app.css', {
               sassOptions: { fiber: false }
             })
           JS
@@ -73,7 +74,7 @@ jobs:
       - run: npm run build
       - name: Verify built assets and manifest
         run: |
-          node -e "const fs=require('fs'),assert=require('assert'); for(const p of ['public/js/app.js','public/css/app.css','public/mix-manifest.json']) assert(fs.existsSync(p),p); const m=require('./public/mix-manifest.json'); assert(m['/js/app.js']); assert(m['/css/app.css'])"
+          node -e "const fs=require('fs'),assert=require('assert'); for(const p of ['public/js/app.js','public/css/app.css','public/mix-manifest.json']) assert(fs.existsSync(p),p); const m=require('./public/mix-manifest.json'); console.log(m); assert(m['/js/app.js']); assert(m['/css/app.css'])"
       - uses: actions/upload-artifact@v4
         with:
           name: tested-toolchain
@@ -93,8 +94,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ci/podcast-toolchain-final
+          fetch-depth: 0
       - name: Ensure branch has not moved
-        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git merge --no-commit --no-ff cb5cf918fb461286ed1d8f87939761d0943d42e2
       - uses: actions/download-artifact@v4
         with:
           name: tested-toolchain
