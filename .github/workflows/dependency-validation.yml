@@ -15,9 +15,15 @@ jobs:
         with:
           node-version: '16'
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            tools/mix/package-lock.json
       - run: npm ci --legacy-peer-deps --ignore-scripts
+      - run: npm run mix:install
+      - run: node -e "const a=require('assert'); a.equal(require('webpack/package.json').version.split('.')[0],'4'); a.equal(require('./tools/mix/node_modules/webpack/package.json').version.split('.')[0],'5')"
       - run: npm test -- --runInBand
       - run: npm run build
+      - run: node -e "const fs=require('fs'),a=require('assert'),m=require('./public/mix-manifest.json'); for(const p of ['/js/app.js','/css/app.css']) {a(fs.existsSync('public'+p)); a.equal(m[p],p)} a(!fs.existsSync('public/public/js/app.js'))"
   backend:
     runs-on: ubuntu-latest
     timeout-minutes: 15
