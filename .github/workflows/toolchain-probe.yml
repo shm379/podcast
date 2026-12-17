@@ -21,7 +21,11 @@ jobs:
           node -e "require('fs').writeFileSync('tools/mix/package.json', JSON.stringify({private:true,dependencies:{'laravel-mix':'6.0.49','webpack':'5.99.9','webpack-cli':'4.10.0','sass-loader':'12.6.0','resolve-url-loader':'5.0.0','postcss':'8.5.6','sass':'1.77.8'}},null,2))"
           npm install --prefix tools/mix --legacy-peer-deps --ignore-scripts
           node -e "console.log(require.resolve('webpack/lib/SizeFormatHelpers',{paths:[process.cwd()+'/tools/mix']}))"
-      - run: node tools/mix/node_modules/laravel-mix/bin/cli.js --production
+      - run: |
+          sed "s|require('laravel-mix')|require('./tools/mix/node_modules/laravel-mix')|" webpack.mix.js > webpack.mix.isolated.js
+          export PATH="$PWD/tools/mix/node_modules/.bin:$PATH"
+          node tools/mix/node_modules/laravel-mix/bin/cli.js --mix-config=webpack.mix.isolated.js --production
+          rm webpack.mix.isolated.js
       - run: npm run nuxt:build
         env:
           NODE_OPTIONS: --openssl-legacy-provider
