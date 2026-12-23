@@ -15,7 +15,7 @@
     "webpack-dev-server": "4.15.2",
     "sass-loader": "12.6.0",
     "resolve-url-loader": "5.0.0",
-    "postcss": "8.5.6",
+    "postcss": "8.5.35",
     "sass": "1.77.8"
   }
 }
