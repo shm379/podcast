@@ -30,7 +30,7 @@
         "@nuxtjs/eslint-module": "^1.2.0",
         "@nuxtjs/vuetify": "^1.11.2",
         "@vue/test-utils": "^1.1.0",
-        "axios": "^0.34.0",
+        "axios": "^0.36.0",
         "babel-core": "^7.0.0-bridge.0",
         "babel-eslint": "^10.1.0",
         "babel-jest": "29.7.0",
