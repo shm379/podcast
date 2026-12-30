@@ -129,6 +129,18 @@ aside {
   font-weight: 900;
   white-space: nowrap;
 }
+.brand bdi {
+  font-family: 'Vazirmatn Variable', sans-serif;
+  font-weight: 900;
+  letter-spacing: -0.045em;
+}
+.brand bdi span {
+  color: var(--accent);
+}
+.creator-links {
+  color: var(--ink);
+  margin-bottom: 12px;
+}
 .brand img {
   width: 36px;
 }

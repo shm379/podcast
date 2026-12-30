@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>موج‌کست | پادکست فارسی</title>
+    <title>NabuCast | پادکست فارسی</title>
     <style>
         body { margin:0; min-height:100vh; display:grid; place-items:center; color:#faf9fb; background:#101014; font:1.1rem/2 Tahoma,sans-serif; }
         main { text-align:center; max-width:32rem; padding:2rem; }
@@ -14,9 +14,9 @@
 </head>
 <body>
 <main>
-    <h1>موج‌کست</h1>
+    <h1>NabuCast</h1>
     <p>پادکست‌های فارسی را پیدا کن، بشنو و قسمت‌های محبوبت را نشان کن.</p>
-    <a href="{{ config('app.podcast_url') }}">ورود به موج‌کست</a>
+    <a href="{{ config('app.podcast_url') }}">ورود به NabuCast</a>
     <a href="https://t.me/MojCastFarsiBot">ربات تلگرام</a>
 </main>
 </body>

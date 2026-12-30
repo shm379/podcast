@@ -1,0 +1,41 @@
+name: nabucast
+services:
+  player:
+    build:
+      context: .
+      dockerfile: Dockerfile.nabucast
+    image: nabucast:${NABUCAST_RELEASE:-local}
+    restart: unless-stopped
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 384m
+    environment:
+      PUBLIC_APP_URL: https://cast.nabuxai.com
+    networks: [coolify]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: coolify
+      traefik.http.services.nabucast.loadbalancer.server.port: "3000"
+      traefik.http.routers.nabucast.entrypoints: https
+      traefik.http.routers.nabucast.tls: "true"
+      traefik.http.routers.nabucast.service: nabucast
+      traefik.http.routers.nabucast.priority: "120"
+      # Fall through to the existing creator studio for its APIs, XML, media and catalog filters.
+      traefik.http.routers.nabucast.rule: >-
+        Host(`cast.nabuxai.com`) &&
+        ((Path(`/`) && !QueryRegexp(`q`, `.*`) && !QueryRegexp(`language`, `.*`) && !QueryRegexp(`page`, `[0-9]+`)) ||
+        Path(`/mark.svg`) || Path(`/images/sunset.webp`) || PathPrefix(`/_nuxt/`) || PathPrefix(`/thumbs/`) ||
+        Path(`/api/home`) || Path(`/api/search`) || Path(`/api/saved`) || PathPrefix(`/api/shows/`))
+      traefik.http.routers.nabucast-creators.entrypoints: https
+      traefik.http.routers.nabucast-creators.tls: "true"
+      traefik.http.routers.nabucast-creators.rule: Host(`cast.nabuxai.com`) && (Path(`/creators`) || Path(`/creators/`))
+      traefik.http.routers.nabucast-creators.priority: "120"
+      traefik.http.routers.nabucast-creators.service: nabupodcast@docker
+      traefik.http.routers.nabucast-creators.middlewares: nabucast-creators
+      traefik.http.middlewares.nabucast-creators.replacepath.path: /
+networks:
+  coolify:
+    external: true

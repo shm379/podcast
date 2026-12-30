@@ -25,7 +25,7 @@ if (process.argv[2] === 'setup') {
     ].map(([command, description]) => ({ command, description })),
   })
   await send('setChatMenuButton', {
-    menu_button: { type: 'web_app', text: 'موج‌کست', web_app: { url: origin } },
+    menu_button: { type: 'web_app', text: 'NabuCast', web_app: { url: origin } },
   })
   await send('setWebhook', {
     url: origin + '/api/telegram',
