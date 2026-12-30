@@ -10,6 +10,7 @@ import {
   chromeTranslate,
   mtCodes,
   mtCode,
+  mtControl,
   timeLabel,
 } from '../../shared/subtitles.mjs'
 import { asrLanguage, packs } from '../../shared/asr-languages.mjs'
@@ -80,8 +81,11 @@ test('local translation obeys cancellation, Google link scopes text to one cue',
     text: 'hello & ?',
     op: 'translate',
   })
-  assert.equal(new Set(mtCodes).size, 100)
-  assert.ok(mtCodes.includes(mtCode('fil')))
+  assert.equal(new Set(mtCodes).size, 82)
+  for (const lang of ['fa', 'en', 'fil', 'cmn', 'nb', 'pt-BR', 'zh-Hant', 'yue'])
+    assert.ok(mtCodes.includes(mtCode(lang)), lang)
+  assert.equal(mtControl('zh-Hant'), 128)
+  assert.equal(mtControl('zh'), 0)
   assert.equal(Object.keys(packs).length, 75)
   assert.ok(packs[asrLanguage('pes')] && packs.en)
 })

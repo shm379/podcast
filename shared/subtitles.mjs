@@ -120,11 +120,15 @@ export function subtitleText(cues, translations = {}, format = 'srt') {
 export function googleLink(text, from, to) {
   return 'https://translate.google.com/?' + new URLSearchParams({ sl: from, tl: to, text, op: 'translate' })
 }
+// The 82 languages of TinyTranslate. Any of them translates directly into any other.
 export const mtCodes =
-  'af am ar ast az ba be bg bn br bs ca ceb cs cy da de el en es et fa ff fi fr fy ga gd gl gu ha he hi hr ht hu hy id ig ilo is it ja jv ka kk km kn ko lb lg ln lo lt lv mg mk ml mn mr ms my ne nl no ns oc or pa pl ps pt ro ru sd si sk sl so sq sr ss su sv sw ta th tl tn tr uk ur uz vi wo xh yi yo zh zu'.split(
+  'af am ar as az ba be bg bn bs ca cs cy da de el en es et fa fi fr gl gu he hi hr hu hy id is it ja jv ka kk km kn ko ku ky lo lt lv mk ml mn mr ms mt my ne nl no or pa pl ps pt ro ru si sk sl so sq sr sv ta te tg th tk tl tr tt uk ur uz vi yue zh'.split(
     ' ',
   )
-export const mtCode = (lang) => ({ fil: 'tl', nso: 'ns', cmn: 'zh', nb: 'no' })[lang] || lang
+export const mtCode = (lang) =>
+  ({ fil: 'tl', cmn: 'zh', nb: 'no', 'zh-Hant': 'zh', 'pt-BR': 'pt' })[lang] || lang
+// TinyTranslate takes the regional variant of the target in bits 7 to 9: 1 is Traditional Chinese.
+export const mtControl = (lang) => (lang === 'zh-Hant' ? 1 << 7 : 0)
 export async function chromeTranslate(translator, text, signal) {
   signal.throwIfAborted()
   const result = await translator.translate(text, { signal })

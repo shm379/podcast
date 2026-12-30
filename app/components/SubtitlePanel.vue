@@ -21,6 +21,7 @@ import {
   googleLink,
   mtCode,
   mtCodes,
+  mtControl,
   parseSubtitles,
   polish,
   subtitleText,
@@ -457,10 +458,10 @@ async function translate(single = false) {
             return
           }
           const index = next()
-          mt.postMessage({ index, text: cues.value[index].text, source: mtCode(src), target: mtCode(dst) })
+          mt.postMessage({ index, text: cues.value[index].text })
         }
       }
-      mt.postMessage({ init: true })
+      mt.postMessage({ init: true, source: mtCode(src), target: mtCode(dst), control: mtControl(dst) })
     }
   } catch {
     fail()
@@ -602,7 +603,7 @@ onBeforeUnmount(() => {
             <div class="sort">
               <select v-model="mode" aria-label="موتور ترجمه" :disabled="translating">
                 <option value="chrome">Google Chrome</option>
-                <option value="local">مدل محلی M2M100</option>
+                <option value="local">مدل محلی TinyTranslate</option>
               </select>
             </div>
           </div>
@@ -615,7 +616,7 @@ onBeforeUnmount(() => {
           }}</small>
           <small v-else>{{
             canLocal
-              ? 'مدل اختیاری ۱۰۰ زبان دارد و حدود ۶۶۰ مگابایت است. مناسب رایانه با حافظهٔ کافی. متن روی دستگاه ترجمه می‌شود.'
+              ? 'مدل اختیاری ۸۲ زبان دارد. بار اول حدود ۴۵ مگابایت و برای هر زبان تازه حدود ۱۰ مگابایت دریافت می‌شود. متن روی دستگاه ترجمه می‌شود.'
               : 'این دو زبان در مدل محلی پشتیبانی نمی‌شوند.'
           }}</small>
           <div class="sub-bar">
