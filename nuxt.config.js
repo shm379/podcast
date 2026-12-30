@@ -5,17 +5,18 @@ export default defineNuxtConfig({
   dir: { public: 'web-public' },
   app: {
     head: {
-      title: 'NabuCast | پادکست فارسی',
+      title: 'NabuCast | پادکست‌های ایران و جهان',
       htmlAttrs: { lang: 'fa', dir: 'rtl' },
       viewport: 'width=device-width, initial-scale=1, viewport-fit=cover',
       meta: [
         { property: 'og:site_name', content: 'NabuCast' },
-        { property: 'og:title', content: 'NabuCast | پادکست فارسی' },
+        { property: 'og:title', content: 'NabuCast | پادکست‌های ایران و جهان' },
         { property: 'og:url', content: 'https://cast.nabuxai.com/' },
         { name: 'theme-color', content: '#111115' },
         {
           name: 'description',
-          content: 'جست‌وجو، پخش و دنبال کردن پادکست‌های فارسی با فهرست‌های موضوعی NabuCast.',
+          content:
+            'جست‌وجو، پخش و دنبال کردن پادکست‌های فارسی و بین‌المللی با متن هم‌زمان و زیرنویس ترجمه‌شده.',
         },
       ],
       link: [

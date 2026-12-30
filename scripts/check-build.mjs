@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readdirSync } from 'node:fs'
 import worker from '../dist/server/index.js'
 const get = (path) => worker.fetch(new Request('https://example.org' + path), {})
 const root = await (await get('/')).text()
@@ -22,6 +23,16 @@ for (const path of [
   assert.equal((await get(path)).status, 404)
 }
 assert.equal((await get('/api/telegram')).status, 403)
-assert.ok((await (await get('/api/home')).json()).total > 10000)
+const home = await (await get('/api/home')).json()
+assert.ok(home.total > 22000 && home.international > 8000)
+assert.ok((await (await get('/api/search?market=us&language=en')).json()).items[0].rank)
+for (const name of ['transcribe', 'translate']) {
+  const file = readdirSync('.output/public/_nuxt').find((f) => f.startsWith(name + '-') && f.endsWith('.js'))
+  assert.ok(file)
+  const response = await get('/_nuxt/' + file)
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('content-type'), /javascript/)
+  assert.match(await response.text(), /onmessage/)
+}
 assert.ok((await (await get('/api/shows/744021?recent=1')).json()).episodes.length)
 console.log('Production bundle passed checks.')

@@ -29,8 +29,11 @@ import {
   Sparkles,
   AudioLines,
   Compass,
+  Globe2,
+  Captions,
 } from 'lucide-vue-next'
 import { featured, genres, lists, byList, normalize, fa } from '../shared/lists.mjs'
+import { languageName, marketName, popularLanguages, sortedLanguages } from '../shared/languages.mjs'
 const {
   light,
   follows,
@@ -60,6 +63,7 @@ const {
 } = useLibrary()
 const nav = [
   ['', 'خانه', Home],
+  ['world', 'جهان', Globe2],
   ['genres', 'دسته‌بندی‌ها', LayoutGrid],
   ['lists', 'فهرست‌ها', ListMusic],
   ['library', 'کتابخانهٔ من', Library],
@@ -80,6 +84,27 @@ const popular = computed(() =>
     .map((id) => home.value?.items.find((s) => s.id === id))
     .filter(Boolean),
 )
+const globalPicks = computed(() =>
+  byList('worldwide')
+    .ids.slice(0, 6)
+    .map((id) => home.value?.items.find((s) => s.id === id))
+    .filter(Boolean),
+)
+const worldLanguage = ref(''),
+  market = ref(''),
+  worldGenre = ref('')
+const browse = computed(() => ['world', 'search', 'genre'].includes(route.value))
+const languages = computed(() => sortedLanguages(home.value?.languages))
+const markets = computed(() =>
+  Object.keys(home.value?.markets || {}).sort((a, b) => marketName(a).localeCompare(marketName(b), 'fa')),
+)
+const captions = ref(false)
+watch(
+  () => track.value?.episode.audio,
+  () => {
+    captions.value = false
+  },
+)
 const route = ref(''),
   param = ref(''),
   query = ref(''),
@@ -98,6 +123,7 @@ const genreKeys = Object.keys(genres)
 const title = computed(
   () =>
     ({
+      world: 'پادکست‌های جهان',
       genres: 'دسته‌بندی‌ها',
       lists: 'فهرست‌های NabuCast',
       genre: genres[param.value],
@@ -169,9 +195,15 @@ async function refresh(more = false) {
   }
   loading.value = true
   try {
-    if (['list', 'genre', 'search'].includes(route.value)) {
+    if (route.value === 'list' || browse.value) {
       const params = new URLSearchParams({ page: more ? page.value + 1 : 0, sort: sort.value })
-      params.set(route.value === 'search' ? 'query' : route.value, param.value)
+      if (route.value === 'world') params.set('scope', 'world')
+      else params.set(route.value === 'search' ? 'query' : route.value, param.value)
+      if (browse.value) {
+        if (worldLanguage.value) params.set('language', worldLanguage.value)
+        if (market.value) params.set('market', market.value)
+        if (worldGenre.value && route.value !== 'genre') params.set('genre', worldGenre.value)
+      }
       const data = await api('search?' + params)
       if (revision !== token) return
       total.value = data.total
@@ -221,11 +253,23 @@ function navigate() {
     param.value = ''
   }
   query.value = route.value === 'search' ? param.value : ''
+  worldLanguage.value = route.value === 'world' ? param.value : ''
+  worldGenre.value = ''
+  market.value = ''
   subquery.value = ''
   sort.value = 'popular'
   window.scrollTo(0, 0)
   if (route.value) tg?.BackButton?.show()
   else tg?.BackButton?.hide()
+  refresh()
+}
+function clearFilters() {
+  market.value = worldGenre.value = worldLanguage.value = ''
+  sort.value = 'popular'
+  refresh()
+}
+function filterLanguage(code) {
+  worldLanguage.value = code === worldLanguage.value ? '' : code
   refresh()
 }
 function resetSearch() {
@@ -256,6 +300,7 @@ function search(now = false) {
   } else timer = setTimeout(run, 320)
 }
 function keydown(e) {
+  if (captions.value) return
   if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(e.target.tagName)) {
     e.preventDefault()
     focus()
@@ -263,6 +308,10 @@ function keydown(e) {
   if (e.key === 'Escape') searchInput.value.blur()
 }
 function back() {
+  if (captions.value) {
+    captions.value = false
+    return
+  }
   if (history.state?.nabucast) history.back()
   else go('')
 }
@@ -277,8 +326,12 @@ function theme() {
   tg.setBackgroundColor(color)
 }
 watch(light, theme)
+watch(captions, (opened) => {
+  if (opened || route.value) tg?.BackButton?.show()
+  else tg?.BackButton?.hide()
+})
 watch(title, (v) => {
-  document.title = v === 'NabuCast' ? v + ' | پادکست فارسی' : v + ' | NabuCast'
+  document.title = v === 'NabuCast' ? v + ' | پادکست‌های ایران و جهان' : v + ' | NabuCast'
 })
 onMounted(() => {
   // Telegram appends launch data to the fragment. Parse it first, then
@@ -287,7 +340,7 @@ onMounted(() => {
   const open = new URL(location.href).searchParams.get('open')
   if (open !== null || location.hash.includes('tgWebApp')) {
     const [section, ...rest] = (open || '').split('/')
-    const path = ['show', 'list', 'genre', 'lists', 'genres', 'library', 'search'].includes(section)
+    const path = ['show', 'list', 'genre', 'lists', 'genres', 'world', 'library', 'search'].includes(section)
       ? section + '/' + escapePart(rest.join('/').slice(0, 100))
       : ''
     history.replaceState({}, '', location.pathname + '#/' + path)
@@ -424,6 +477,14 @@ onBeforeUnmount(() => {
             <button aria-label="انتخاب بعدی" @click="hero = (hero + 1) % 3"><ChevronLeft /></button>
           </div>
         </section>
+        <div class="world-strip" v-if="home">
+          <a class="world-lead" href="#/world"><Globe2 />کشف جهان</a>
+          <a href="#/world/fa">فارسی</a>
+          <a v-for="code in popularLanguages.slice(0, 7)" :key="code" :href="'#/world/' + code">{{
+            languageName(code)
+          }}</a>
+          <a href="#/world">همهٔ زبان‌ها</a>
+        </div>
         <section v-if="recent.length" class="resume">
           <div class="section-title">
             <h2>ادامهٔ شنیدن</h2>
@@ -449,6 +510,14 @@ onBeforeUnmount(() => {
           دریافت پادکست‌ها ممکن نشد.<button @click="init">تلاش دوباره</button>
         </div>
         <div v-else class="shows skeleton"><span v-for="n in 6" :key="n" /></div>
+        <template v-if="home">
+          <div class="section-title">
+            <h2>شنیدنی‌های جهان</h2>
+            <a href="#/world">کاوش در {{ fa(languages.length) }} زبان</a>
+          </div>
+          <Shows :items="globalPicks" class="featured-shows" @play="latest" />
+          <Collections class="world-lists" :items="lists.slice(16, 20)" />
+        </template>
         <div class="section-title">
           <h2>برای هر حال‌وهوا</h2>
           <a href="#/lists">همهٔ فهرست‌ها</a>
@@ -463,9 +532,9 @@ onBeforeUnmount(() => {
         <div>
           <h1>{{ title }}</h1>
           <small v-if="route === 'list' && activeList">{{ fa(activeList.ids.length) }} پادکست منتخب</small>
-          <small v-else-if="['search', 'genre'].includes(route) && !loading">{{ fa(total) }} پادکست</small>
+          <small v-else-if="browse && !loading">{{ fa(total) }} پادکست</small>
         </div>
-        <div v-if="['search', 'genre'].includes(route)" class="sort">
+        <div v-if="browse" class="sort">
           <select v-model="sort" aria-label="مرتب‌سازی" @change="refresh()">
             <option value="popular">پیشنهادی</option>
             <option value="latest">جدیدترین</option>
@@ -473,6 +542,53 @@ onBeforeUnmount(() => {
           </select>
         </div>
       </div>
+      <section v-if="browse && home" class="discovery" aria-label="فیلتر پادکست">
+        <div class="filters">
+          <div class="sort">
+            <select v-model="worldLanguage" aria-label="زبان پادکست" @change="refresh()">
+              <option value="">{{ route === 'world' ? 'زبان‌های بین‌المللی' : 'همهٔ زبان‌ها' }}</option>
+              <option v-for="code in languages" :key="code" :value="code">
+                {{ languageName(code, true) }} ({{ fa(home.languages[code]) }})
+              </option>
+            </select>
+          </div>
+          <div class="sort">
+            <select v-model="market" aria-label="جدول محبوبیت کشور" @change="refresh()">
+              <option value="">همهٔ کشورها</option>
+              <option v-for="code in markets" :key="code" :value="code">
+                {{ marketName(code) }} ({{ fa(home.markets[code]) }})
+              </option>
+            </select>
+          </div>
+          <div v-if="route !== 'genre'" class="sort">
+            <select v-model="worldGenre" aria-label="موضوع" @change="refresh()">
+              <option value="">همهٔ موضوعات</option>
+              <option v-for="(label, code) in genres" :value="code" :key="code">{{ label }}</option>
+            </select>
+          </div>
+          <button v-if="worldLanguage || market || worldGenre" class="clear-filters" @click="clearFilters">
+            <X />پاک کردن
+          </button>
+        </div>
+        <div v-if="route === 'world'" class="world-strip">
+          <button
+            v-for="code in ['fa', ...popularLanguages]"
+            type="button"
+            :key="code"
+            :aria-pressed="worldLanguage === code"
+            @click="filterLanguage(code)"
+          >
+            {{ languageName(code) }}
+          </button>
+        </div>
+        <p v-if="market || route === 'world'" class="muted">
+          {{
+            market
+              ? 'رتبه در جدول پادکست‌های ' + marketName(market) + ' در Apple Podcasts، ۳۰ دسامبر ۲۰۲۶.'
+              : 'منتخب جدول‌های Apple Podcasts و برنامه‌های Podcast Index. زبان هر برنامه بر اساس مشخصات ناشر است.'
+          }}
+        </p>
+      </section>
       <div v-if="error" class="empty">{{ error }}<button @click="refresh()">تلاش دوباره</button></div>
       <div v-else-if="loading && !results.length" class="empty">
         <LoaderCircle class="spin" />در حال دریافت…
@@ -499,7 +615,11 @@ onBeforeUnmount(() => {
             <a :href="'#/genre/' + detail.show.genre">{{ genres[detail.show.genre] }}</a>
             <h1 dir="auto">{{ detail.show.title }}</h1>
             <p>
-              {{ detail.show.author }} · {{ fa(detail.show.count) }} قسمت
+              <bdi>{{ detail.show.author }}</bdi> ·
+              <a :href="'#/world/' + (detail.show.language || 'fa')">{{
+                languageName(detail.show.language || 'fa')
+              }}</a>
+              · {{ fa(detail.show.count) }} قسمت
               <b v-if="detail.show.explicit" class="explicit">۱۸+</b>
             </p>
             <div class="buttons">
@@ -515,6 +635,9 @@ onBeforeUnmount(() => {
           </div>
         </section>
         <template v-if="detail.episodes.length">
+          <p class="caption-hint">
+            <Captions />برای دیدن متن و ترجمه، پس از انتخاب قسمت، «زیرنویس» را در پخش‌کننده بزنید.
+          </p>
           <div class="section-title">
             <h2>قسمت‌های اخیر</h2>
             <LoaderCircle v-if="expanding" class="spin" /><input
@@ -592,6 +715,17 @@ onBeforeUnmount(() => {
         <a href="https://podcastindex.org/" target="_blank" rel="noopener">Podcast Index</a> و خوراک ناشران
       </footer>
     </main>
+    <SubtitlePanel
+      v-if="track"
+      :key="track.episode.audio"
+      v-model:open="captions"
+      :track="track"
+      :playing="playing"
+      :position="position"
+      :duration="length"
+      @seek="seek"
+      @toggle="toggle"
+    />
     <audio
       ref="audio"
       preload="none"
@@ -643,6 +777,15 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="extra">
+        <button
+          class="caption-button"
+          @click="captions = !captions"
+          :aria-pressed="captions"
+          title="متن و زیرنویس"
+          aria-label="متن و زیرنویس"
+        >
+          <Captions /><span>زیرنویس</span>
+        </button>
         <button dir="ltr" aria-label="سرعت پخش" @click="changeSpeed">{{ speed }}×</button
         ><button
           aria-label="نشان کردن"

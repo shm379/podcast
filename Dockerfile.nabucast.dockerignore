@@ -12,6 +12,8 @@ app/**
 !app/components/**
 !app/composables/
 !app/composables/**
+!app/workers/
+!app/workers/**
 !lib/
 !lib/**
 !data/
