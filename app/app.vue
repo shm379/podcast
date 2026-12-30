@@ -1,0 +1,654 @@
+<script setup>
+import {
+  Home,
+  LayoutGrid,
+  ListMusic,
+  Library,
+  Heart,
+  Clock3,
+  Sun,
+  Moon,
+  Search,
+  Play,
+  Pause,
+  Headphones,
+  Send,
+  Plus,
+  Check,
+  ExternalLink,
+  LoaderCircle,
+  RotateCcw,
+  RotateCw,
+  ChevronRight,
+  ChevronLeft,
+  X,
+  SkipForward,
+  SkipBack,
+  Bookmark,
+  Mic2,
+  Sparkles,
+  AudioLines,
+  Compass,
+} from 'lucide-vue-next'
+import { featured, genres, lists, byList, normalize, fa } from '../shared/lists.mjs'
+const {
+  light,
+  follows,
+  saved,
+  recent,
+  follow,
+  bookmark,
+  track,
+  playing,
+  waiting,
+  failed,
+  audio,
+  play,
+  toggle,
+  step,
+  seek,
+  onTime,
+  onEnd,
+  speed,
+  changeSpeed,
+  position,
+  length,
+  queue,
+  idx,
+  closePlayer,
+  record,
+} = useLibrary()
+const nav = [
+  ['', 'خانه', Home],
+  ['genres', 'دسته‌بندی‌ها', LayoutGrid],
+  ['lists', 'فهرست‌ها', ListMusic],
+  ['library', 'کتابخانهٔ من', Library],
+]
+const personal = [
+  ['following', 'دنبال‌شده‌ها', Heart],
+  ['saved', 'نشان‌شده‌ها', Bookmark],
+  ['history', 'تاریخچه', Clock3],
+]
+const home = shallowRef(),
+  failedHome = ref(false),
+  hero = ref(0),
+  searchInput = ref()
+const feature = computed(() => featured[hero.value])
+const popular = computed(() =>
+  lists[0].ids
+    .slice(0, 6)
+    .map((id) => home.value?.items.find((s) => s.id === id))
+    .filter(Boolean),
+)
+const route = ref(''),
+  param = ref(''),
+  query = ref(''),
+  sort = ref('popular'),
+  subquery = ref('')
+const loading = ref(false),
+  error = ref(''),
+  moreError = ref(false),
+  page = ref(0),
+  results = shallowRef([]),
+  total = ref(0),
+  detail = shallowRef(),
+  expanding = ref(false)
+const activeList = computed(() => byList(param.value))
+const genreKeys = Object.keys(genres)
+const title = computed(
+  () =>
+    ({
+      genres: 'دسته‌بندی‌ها',
+      lists: 'فهرست‌های موج‌کست',
+      genre: genres[param.value],
+      list: activeList.value?.title,
+      search: query.value ? 'نتایج جست‌وجو' : 'همهٔ پادکست‌ها',
+      library: 'کتابخانهٔ من',
+      saved: 'نشان‌شده‌ها',
+      history: 'تاریخچهٔ پخش',
+      following: 'دنبال‌شده‌ها',
+      show: detail.value?.show.title,
+    })[route.value] || 'موج‌کست',
+)
+const filtered = computed(
+  () => detail.value?.episodes.filter((e) => normalize(e.title).includes(normalize(subquery.value))) || [],
+)
+const libraryRows = computed(() => (route.value === 'saved' ? saved.value : recent.value))
+const isPlaying = (episode) => playing.value && episode.audio === track.value?.episode.audio
+const marked = (episode) => saved.value.some((s) => s.episode.audio === episode.audio)
+const escapePart = (s) => encodeURIComponent(new TextDecoder().decode(new TextEncoder().encode(s)))
+const go = (path) => (location.hash = '#/' + path)
+const clock = (t) =>
+  new Date(Math.min(86399, Math.max(0, t || 0)) * 1000)
+    .toISOString()
+    .slice(t >= 3600 ? 11 : 14, 19)
+    .replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d])
+const focus = () => searchInput.value?.focus()
+const homeUrl = 'https://t.me/MojCastFarsiBot'
+const playBusy = ref(null)
+let revision = 0,
+  timer,
+  tg
+async function api(path) {
+  const response = await fetch('/api/' + path)
+  if (!response.ok) throw new Error('request failed')
+  return response.json()
+}
+async function init() {
+  failedHome.value = false
+  try {
+    home.value = await api('home')
+  } catch {
+    failedHome.value = true
+  }
+}
+async function latest(id) {
+  if (playBusy.value) return
+  playBusy.value = id
+  const version = revision
+  try {
+    const data = await api('shows/' + id + '?recent=1')
+    if (version !== revision) return
+    if (data.episodes.length) play(data.show, data.episodes[0], data.episodes)
+    else go('show/' + id)
+  } catch {
+    if (version === revision) go('show/' + id)
+  } finally {
+    playBusy.value = null
+  }
+}
+async function refresh(more = false) {
+  const token = ++revision
+  error.value = ''
+  moreError.value = false
+  if (!more) {
+    results.value = []
+    detail.value = undefined
+    page.value = total.value = 0
+    expanding.value = false
+  }
+  loading.value = true
+  try {
+    if (['list', 'genre', 'search'].includes(route.value)) {
+      const params = new URLSearchParams({ page: more ? page.value + 1 : 0, sort: sort.value })
+      params.set(route.value === 'search' ? 'query' : route.value, param.value)
+      const data = await api('search?' + params)
+      if (revision !== token) return
+      total.value = data.total
+      results.value = [...results.value, ...data.items]
+      if (more) page.value++
+    } else if (route.value === 'show') {
+      if (!/^\d+$/.test(param.value)) throw new Error()
+      const path = 'shows/' + param.value
+      const data = await api(path + '?recent=1')
+      if (revision !== token) return
+      detail.value = data
+      if (data.snapshot) {
+        expanding.value = true
+        api(path)
+          .then((fresh) => {
+            if (token === revision && fresh.episodes.length) detail.value = fresh
+          })
+          .catch(() => {})
+          .finally(() => {
+            if (token === revision) expanding.value = false
+          })
+      }
+    } else if (['following', 'library'].includes(route.value) && follows.value.length) {
+      const start = more ? results.value.length : 0
+      const data = await api('saved?ids=' + follows.value.slice(start, start + 150).join(','))
+      if (revision === token) {
+        results.value = [...results.value, ...data]
+        total.value = data.length === 150 ? follows.value.length : results.value.length
+      }
+    }
+  } catch {
+    if (token === revision) {
+      if (more) moreError.value = true
+      else error.value = 'دریافت اطلاعات ممکن نشد. اتصال خود را بررسی کنید.'
+    }
+  } finally {
+    if (token === revision) loading.value = false
+  }
+}
+function navigate() {
+  clearTimeout(timer)
+  const parts = location.hash.replace(/^#\/?/, '').split('/')
+  route.value = parts[0]
+  try {
+    param.value = decodeURIComponent(parts.slice(1).join('/')).slice(0, 100)
+  } catch {
+    param.value = ''
+  }
+  query.value = route.value === 'search' ? param.value : ''
+  subquery.value = ''
+  sort.value = 'popular'
+  window.scrollTo(0, 0)
+  if (route.value) tg?.BackButton?.show()
+  else tg?.BackButton?.hide()
+  refresh()
+}
+function resetSearch() {
+  query.value = ''
+  search(true)
+  focus()
+}
+function onPlaying() {
+  playing.value = true
+  waiting.value = false
+  record()
+}
+function onPause() {
+  playing.value = false
+  waiting.value = false
+}
+function onError() {
+  failed.value = true
+  waiting.value = false
+  playing.value = false
+}
+function search(now = false) {
+  clearTimeout(timer)
+  const run = () => go('search/' + escapePart(query.value.trim()))
+  if (now) {
+    run()
+    searchInput.value.blur()
+  } else timer = setTimeout(run, 320)
+}
+function keydown(e) {
+  if (e.key === '/' && !['INPUT', 'TEXTAREA'].includes(e.target.tagName)) {
+    e.preventDefault()
+    focus()
+  }
+  if (e.key === 'Escape') searchInput.value.blur()
+}
+function back() {
+  if (history.state?.mojcast) history.back()
+  else go('')
+}
+function onHash() {
+  history.replaceState({ ...history.state, mojcast: true }, '')
+  navigate()
+}
+function theme() {
+  if (!tg?.isVersionAtLeast?.('6.1')) return
+  const color = light.value ? '#faf9f8' : '#101014'
+  tg.setHeaderColor(tg.isVersionAtLeast('6.9') ? color : 'bg_color')
+  tg.setBackgroundColor(color)
+}
+watch(light, theme)
+watch(title, (v) => {
+  document.title = v === 'موج‌کست' ? v + ' | پادکست فارسی' : v + ' | موج‌کست'
+})
+onMounted(() => {
+  // Telegram appends launch data to the fragment. Parse it first, then
+  // use only our own route, never the user's initData in history or requests.
+  tg = window.Telegram?.WebApp
+  const open = new URL(location.href).searchParams.get('open')
+  if (open !== null || location.hash.includes('tgWebApp')) {
+    const [section, ...rest] = (open || '').split('/')
+    const path = ['show', 'list', 'genre', 'lists', 'genres', 'library', 'search'].includes(section)
+      ? section + '/' + escapePart(rest.join('/').slice(0, 100))
+      : ''
+    history.replaceState({}, '', location.pathname + '#/' + path)
+  }
+  if (tg?.platform === 'unknown' || !tg?.isVersionAtLeast?.('6.1')) tg = undefined
+  tg?.ready()
+  tg?.expand()
+  tg?.BackButton?.onClick(back)
+  theme()
+  window.addEventListener('hashchange', onHash)
+  window.addEventListener('keydown', keydown)
+  navigate()
+  init()
+})
+onBeforeUnmount(() => {
+  clearTimeout(timer)
+  tg?.BackButton?.offClick(back)
+  window.removeEventListener('hashchange', onHash)
+  window.removeEventListener('keydown', keydown)
+})
+</script>
+<template>
+  <div :class="['shell', { light, hasPlayer: track }]">
+    <aside>
+      <a class="brand" href="#/"><img src="/mark.svg" alt="" />موج‌کست</a>
+      <nav>
+        <a
+          v-for="[slug, name, icon] in nav"
+          :key="slug"
+          :class="{
+            active:
+              route === slug ||
+              route + 's' === slug ||
+              (slug === 'library' && personal.some((p) => p[0] === route)),
+          }"
+          :href="'#/' + slug"
+          ><component :is="icon" />{{ name }}</a
+        >
+      </nav>
+      <div class="side-group">
+        <h3>شخصی</h3>
+        <a
+          v-for="[slug, name, icon] in personal"
+          :key="slug"
+          :class="{ active: route === slug }"
+          :href="'#/' + slug"
+          ><component :is="icon" />{{ name }}</a
+        >
+      </div>
+      <div class="side-group shortcuts">
+        <h3>دسترسی سریع</h3>
+        <a v-for="l in lists.slice(1, 4)" :key="l.slug" :href="'#/list/' + l.slug" :class="l.color"
+          ><i />{{ l.title }}</a
+        >
+      </div>
+      <a class="telegram" :href="homeUrl" target="_blank" rel="noopener"><Send />ربات تلگرام</a>
+    </aside>
+    <main>
+      <header>
+        <a class="brand" href="#/"><img src="/mark.svg" alt="" />موج‌کست</a>
+        <form class="search" @submit.prevent="search(true)">
+          <Search />
+          <input
+            v-model="query"
+            ref="searchInput"
+            type="text"
+            inputmode="search"
+            aria-label="جست‌وجوی پادکست یا سازنده"
+            placeholder="جست‌وجوی پادکست یا سازنده…"
+            maxlength="100"
+            @input="search()"
+          />
+          <button
+            v-if="query"
+            type="button"
+            aria-label="پاک کردن"
+            @click="resetSearch"
+          >
+            <X /></button
+          ><kbd v-else>/</kbd>
+        </form>
+        <div class="actions">
+          <button class="icon" aria-label="تغییر پوسته" @click="light = !light">
+            <component :is="light ? Moon : Sun" />
+          </button>
+          <a class="round" href="#/saved" aria-label="نشان‌شده‌ها"><Bookmark /></a>
+          <a :href="homeUrl" class="mobile-telegram" target="_blank" rel="noopener" aria-label="ربات تلگرام"
+            ><Send
+          /></a>
+        </div>
+      </header>
+      <template v-if="!route">
+        <section class="hero">
+          <img
+            :key="hero"
+            :src="hero === 0 ? '/images/sunset.webp' : '/thumbs/' + feature.id + '.webp'"
+            alt=""
+            :class="{ alternate: hero !== 0 }"
+            fetchpriority="high"
+          />
+          <div class="feature">
+            <div class="pick"><Sparkles />انتخاب موج‌کست</div>
+            <h1>
+              <a :href="'#/show/' + feature.id">{{ feature.title }}</a>
+            </h1>
+            <div class="byline"><Mic2 />{{ feature.by }}</div>
+            <p>{{ feature.desc }}</p>
+            <div class="buttons">
+              <button class="primary" :disabled="!!playBusy" @click="latest(feature.id)">
+                <LoaderCircle v-if="playBusy === feature.id" class="spin" /><Play
+                  v-else
+                  fill="currentColor"
+                />پخش آخرین قسمت
+              </button>
+              <button
+                class="round"
+                :aria-pressed="follows.includes(feature.id)"
+                :aria-label="follows.includes(feature.id) ? 'لغو دنبال کردن' : 'دنبال کردن'"
+                @click="follow(feature.id)"
+              >
+                <Check v-if="follows.includes(feature.id)" /><Plus v-else />
+              </button>
+            </div>
+          </div>
+          <div class="slider">
+            <button aria-label="انتخاب قبلی" @click="hero = (hero + 2) % 3"><ChevronRight /></button>
+            <button
+              v-for="(f, i) in featured"
+              :key="i"
+              class="dot"
+              :aria-label="f.title"
+              :class="{ on: i === hero }"
+              @click="hero = i"
+            />
+            <button aria-label="انتخاب بعدی" @click="hero = (hero + 1) % 3"><ChevronLeft /></button>
+          </div>
+        </section>
+        <section v-if="recent.length" class="resume">
+          <div class="section-title">
+            <h2>ادامهٔ شنیدن</h2>
+            <a href="#/history">تاریخچه</a>
+          </div>
+          <EpisodeRow
+            v-for="r in recent.slice(0, 1)"
+            :key="r.episode.audio"
+            v-bind="r"
+            with-cover
+            :is-playing="isPlaying(r.episode)"
+            :starred="marked(r.episode)"
+            @play="play(r.show, r.episode)"
+            @save="bookmark(r.show, r.episode)"
+          />
+        </section>
+        <div class="section-title">
+          <h2>محبوب‌های موج‌کست</h2>
+          <a href="#/list/popular">مشاهدهٔ همه</a>
+        </div>
+        <Shows v-if="home" :items="popular" class="featured-shows" @play="latest" />
+        <div v-else-if="failedHome" class="empty">
+          دریافت پادکست‌ها ممکن نشد.<button @click="init">تلاش دوباره</button>
+        </div>
+        <div v-else class="shows skeleton"><span v-for="n in 6" :key="n" /></div>
+        <div class="section-title">
+          <h2>برای هر حال‌وهوا</h2>
+          <a href="#/lists">همهٔ فهرست‌ها</a>
+        </div>
+        <Collections :items="lists.slice(1, 9)" />
+        <div class="section-title">
+          <h2>کاوش در موضوعات</h2>
+          <a href="#/genres">همهٔ دسته‌ها</a>
+        </div>
+      </template>
+      <div v-else-if="route !== 'show'" class="page-title">
+        <div>
+          <h1>{{ title }}</h1>
+          <small v-if="route === 'list' && activeList">{{ fa(activeList.ids.length) }} پادکست منتخب</small>
+          <small v-else-if="['search', 'genre'].includes(route) && !loading">{{ fa(total) }} پادکست</small>
+        </div>
+        <div v-if="['search', 'genre'].includes(route)" class="sort">
+          <select v-model="sort" aria-label="مرتب‌سازی" @change="refresh()">
+            <option value="popular">پیشنهادی</option>
+            <option value="latest">جدیدترین</option>
+            <option value="longest">بیشترین قسمت</option>
+          </select>
+        </div>
+      </div>
+      <div v-if="error" class="empty">{{ error }}<button @click="refresh()">تلاش دوباره</button></div>
+      <div v-else-if="loading && !results.length" class="empty">
+        <LoaderCircle class="spin" />در حال دریافت…
+      </div>
+      <template v-else-if="route === 'genres' || !route">
+        <div class="genres">
+          <a
+            v-for="(slug, i) in genreKeys.slice(0, route ? undefined : 8)"
+            :key="slug"
+            :href="'#/genre/' + slug"
+            :style="{ '--shade': (i * 43 + 12) % 360 }"
+            ><AudioLines />{{ genres[slug] }}<small v-if="home">{{ fa(home.counts[slug]) }}</small></a
+          >
+        </div>
+        <a href="#/search/" class="more"
+          >مرور همهٔ پادکست‌ها <span v-if="home">({{ fa(home.total) }})</span></a
+        >
+      </template>
+      <Collections v-else-if="route === 'lists'" :items="lists" />
+      <template v-else-if="route === 'show' && detail">
+        <section class="info">
+          <Artwork :show="detail.show" />
+          <div>
+            <a :href="'#/genre/' + detail.show.genre">{{ genres[detail.show.genre] }}</a>
+            <h1 dir="auto">{{ detail.show.title }}</h1>
+            <p>
+              {{ detail.show.author }} · {{ fa(detail.show.count) }} قسمت
+              <b v-if="detail.show.explicit" class="explicit">۱۸+</b>
+            </p>
+            <div class="buttons">
+              <button class="primary" @click="follow(detail.show.id)">
+                <Check v-if="follows.includes(detail.show.id)" /><Plus v-else />{{
+                  follows.includes(detail.show.id) ? 'دنبال می‌کنید' : 'دنبال کردن'
+                }}
+              </button>
+              <a :href="detail.show.link" target="_blank" rel="noopener noreferrer"
+                ><ExternalLink />صفحهٔ پادکست</a
+              >
+            </div>
+          </div>
+        </section>
+        <template v-if="detail.episodes.length">
+          <div class="section-title">
+            <h2>قسمت‌های اخیر</h2>
+            <LoaderCircle v-if="expanding" class="spin" /><input
+              v-model="subquery"
+              class="filter"
+              placeholder="جست‌وجو در قسمت‌ها"
+              aria-label="جست‌وجو در قسمت‌ها"
+            />
+          </div>
+          <p v-if="!expanding && detail.snapshot" class="muted">فهرست ذخیره‌شدهٔ قسمت‌ها نمایش داده می‌شود.</p>
+          <EpisodeRow
+            v-for="ep in filtered"
+            :key="ep.audio"
+            :episode="ep"
+            :show="detail.show"
+            :is-playing="isPlaying(ep)"
+            :starred="marked(ep)"
+            @play="play(detail.show, ep, filtered)"
+            @save="bookmark(detail.show, ep)"
+          />
+          <p v-if="!filtered.length" class="empty">قسمتی با این نام پیدا نشد.</p>
+        </template>
+        <div v-else class="empty">
+          {{
+            detail.show.genre === 'music'
+              ? 'شنیدن این مجموعه در صفحهٔ پادکست امکان‌پذیر است.'
+              : 'پخش مستقیم این پادکست فعلاً در دسترس نیست.'
+          }}<a :href="detail.show.link" target="_blank" rel="noopener noreferrer">رفتن به صفحهٔ پادکست</a>
+        </div>
+      </template>
+      <template v-else-if="['saved', 'history'].includes(route)">
+        <EpisodeRow
+          v-for="r in libraryRows"
+          :key="r.episode.audio"
+          v-bind="r"
+          with-cover
+          :starred="marked(r.episode)"
+          :is-playing="isPlaying(r.episode)"
+          @play="play(r.show, r.episode)"
+          @save="bookmark(r.show, r.episode)"
+        />
+        <div v-if="!libraryRows.length" class="empty">
+          <Headphones />{{
+            route === 'saved' ? 'برای ذخیرهٔ یک قسمت روی نشان کنار آن بزنید.' : 'هنوز قسمتی نشنیده‌اید.'
+          }}<a href="#/lists">کشف پادکست‌ها</a>
+        </div>
+      </template>
+      <template v-else>
+        <div v-if="route === 'library'" class="tabs">
+          <a v-for="[slug, name, icon] in personal" :key="slug" :href="'#/' + slug"
+            ><component :is="icon" />{{ name }}</a
+          >
+        </div>
+        <h2 v-if="route === 'library'">پادکست‌هایی که دنبال می‌کنید</h2>
+        <Shows v-if="results.length" :items="results" @play="latest" />
+        <div v-else class="empty">
+          <Compass />{{
+            ['following', 'library'].includes(route)
+              ? 'هنوز پادکستی را دنبال نکرده‌اید.'
+              : 'نتیجه‌ای پیدا نشد.'
+          }}<a href="#/genres">کاوش در دسته‌بندی‌ها</a>
+        </div>
+        <button v-if="results.length < total" class="more" :disabled="loading" @click="refresh(true)">
+          {{ loading ? 'کمی صبر کنید…' : moreError ? 'تلاش دوباره' : 'نمایش بیشتر' }}
+        </button>
+        <p v-if="route === 'library'" class="muted">کتابخانه در همین مرورگر ذخیره می‌شود.</p>
+      </template>
+      <footer>
+        موج‌کست <span>·</span> داده‌ها از
+        <a href="https://podcastindex.org/" target="_blank" rel="noopener">Podcast Index</a> و خوراک ناشران
+      </footer>
+    </main>
+    <audio
+      ref="audio"
+      preload="none"
+      @playing="onPlaying"
+      @pause="onPause"
+      @waiting="waiting = true"
+      @timeupdate="onTime"
+      @durationchange="Number.isFinite(audio.duration) && (length = audio.duration)"
+      @error="onError"
+      @ended="onEnd"
+    />
+    <section v-if="track" class="player" aria-label="پخش‌کننده">
+      <a :href="'#/show/' + track.show.id" class="now"
+        ><Artwork :show="track.show" />
+        <div>
+          <strong dir="auto">{{ track.episode.title }}</strong
+          ><small>{{ track.show.title }}</small>
+        </div></a
+      >
+      <div class="transport">
+        <div class="controls" dir="ltr">
+          <button :disabled="idx <= 0" aria-label="قسمت قبلی" @click="step(-1)"><SkipBack /></button>
+          <button aria-label="۱۵ ثانیه عقب" class="jump" @click="seek(position - 15)"><RotateCcw />۱۵</button>
+          <button class="main-play" :aria-label="playing ? 'مکث' : 'پخش'" @click="toggle">
+            <LoaderCircle v-if="waiting" class="spin" /><component
+              :is="playing ? Pause : Play"
+              v-else
+              fill="currentColor"
+            />
+          </button>
+          <button aria-label="۱۵ ثانیه جلو" class="jump" @click="seek(position + 15)"><RotateCw />۱۵</button>
+          <button :disabled="idx >= queue.length - 1" aria-label="قسمت بعدی" @click="step(1)">
+            <SkipForward />
+          </button>
+        </div>
+        <div v-if="failed" class="play-error" role="alert">
+          پخش نشد.
+          <a :href="track.show.link" target="_blank" rel="noopener noreferrer">شنیدن در صفحهٔ پادکست</a>
+        </div>
+        <div v-else class="timeline" dir="ltr">
+          {{ clock(position)
+          }}<input
+            type="range"
+            min="0"
+            :max="length"
+            :value="position"
+            aria-label="زمان پخش"
+            @input="seek(+$event.target.value)"
+          />{{ clock(length) }}
+        </div>
+      </div>
+      <div class="extra">
+        <button dir="ltr" aria-label="سرعت پخش" @click="changeSpeed">{{ speed }}×</button
+        ><button
+          aria-label="نشان کردن"
+          :aria-pressed="marked(track.episode)"
+          @click="bookmark(track.show, track.episode)"
+        >
+          <Bookmark :fill="marked(track.episode) ? 'currentColor' : 'none'" /></button
+        ><button aria-label="بستن پخش‌کننده" @click="closePlayer"><X /></button>
+      </div>
+    </section>
+  </div>
+</template>
