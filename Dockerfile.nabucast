@@ -1,0 +1,18 @@
+FROM node:22-alpine AS build
+WORKDIR /src
+ENV NUXT_TELEMETRY_DISABLED=1
+COPY package.json package-lock.json ./
+RUN npm ci --no-fund --no-audit
+COPY . .
+RUN npm test && npm run build && node scripts/check-build.mjs
+
+FROM node:22-alpine
+WORKDIR /app
+ENV NODE_ENV=production PORT=3000
+COPY --from=build /src/package.json ./
+COPY --from=build /src/scripts/serve.mjs ./scripts/serve.mjs
+COPY --from=build /src/dist/server/index.js ./dist/server/index.js
+USER node
+EXPOSE 3000
+HEALTHCHECK --interval=25s --timeout=5s --start-period=8s --retries=3 CMD node -e "fetch('http://127.0.0.1:3000/api/home').then(r=>r.json()).then(x=>process.exit(x.total>0?0:1)).catch(()=>process.exit(1))"
+CMD ["node","scripts/serve.mjs"]

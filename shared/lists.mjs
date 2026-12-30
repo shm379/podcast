@@ -45,7 +45,7 @@ export const featured = [
 export const lists = [
   [
     'popular',
-    'محبوب‌های موج‌کست',
+    'محبوب‌های NabuCast',
     'Headphones',
     'orange',
     [

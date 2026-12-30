@@ -26,4 +26,4 @@ createServer(async (req, res) => {
   } catch {
     res.writeHead(500).end()
   }
-}).listen(port, '0.0.0.0', () => console.log('MojCast is running on port', port))
+}).listen(port, '0.0.0.0', () => console.log('NabuCast is running on port', port))

@@ -99,7 +99,7 @@ const title = computed(
   () =>
     ({
       genres: 'دسته‌بندی‌ها',
-      lists: 'فهرست‌های موج‌کست',
+      lists: 'فهرست‌های NabuCast',
       genre: genres[param.value],
       list: activeList.value?.title,
       search: query.value ? 'نتایج جست‌وجو' : 'همهٔ پادکست‌ها',
@@ -108,7 +108,7 @@ const title = computed(
       history: 'تاریخچهٔ پخش',
       following: 'دنبال‌شده‌ها',
       show: detail.value?.show.title,
-    })[route.value] || 'موج‌کست',
+    })[route.value] || 'NabuCast',
 )
 const filtered = computed(
   () => detail.value?.episodes.filter((e) => normalize(e.title).includes(normalize(subquery.value))) || [],
@@ -263,11 +263,11 @@ function keydown(e) {
   if (e.key === 'Escape') searchInput.value.blur()
 }
 function back() {
-  if (history.state?.mojcast) history.back()
+  if (history.state?.nabucast) history.back()
   else go('')
 }
 function onHash() {
-  history.replaceState({ ...history.state, mojcast: true }, '')
+  history.replaceState({ ...history.state, nabucast: true }, '')
   navigate()
 }
 function theme() {
@@ -278,7 +278,7 @@ function theme() {
 }
 watch(light, theme)
 watch(title, (v) => {
-  document.title = v === 'موج‌کست' ? v + ' | پادکست فارسی' : v + ' | موج‌کست'
+  document.title = v === 'NabuCast' ? v + ' | پادکست فارسی' : v + ' | NabuCast'
 })
 onMounted(() => {
   // Telegram appends launch data to the fragment. Parse it first, then
@@ -312,7 +312,9 @@ onBeforeUnmount(() => {
 <template>
   <div :class="['shell', { light, hasPlayer: track }]">
     <aside>
-      <a class="brand" href="#/"><img src="/mark.svg" alt="" />موج‌کست</a>
+      <a class="brand" href="#/"
+        ><img src="/mark.svg" alt="" /><bdi dir="ltr">Nabu<span>Cast</span></bdi></a
+      >
       <nav>
         <a
           v-for="[slug, name, icon] in nav"
@@ -347,7 +349,9 @@ onBeforeUnmount(() => {
     </aside>
     <main>
       <header>
-        <a class="brand" href="#/"><img src="/mark.svg" alt="" />موج‌کست</a>
+        <a class="brand" href="#/"
+          ><img src="/mark.svg" alt="" /><bdi dir="ltr">Nabu<span>Cast</span></bdi></a
+        >
         <form class="search" @submit.prevent="search(true)">
           <Search />
           <input
@@ -360,12 +364,7 @@ onBeforeUnmount(() => {
             maxlength="100"
             @input="search()"
           />
-          <button
-            v-if="query"
-            type="button"
-            aria-label="پاک کردن"
-            @click="resetSearch"
-          >
+          <button v-if="query" type="button" aria-label="پاک کردن" @click="resetSearch">
             <X /></button
           ><kbd v-else>/</kbd>
         </form>
@@ -389,7 +388,7 @@ onBeforeUnmount(() => {
             fetchpriority="high"
           />
           <div class="feature">
-            <div class="pick"><Sparkles />انتخاب موج‌کست</div>
+            <div class="pick"><Sparkles />انتخاب NabuCast</div>
             <h1>
               <a :href="'#/show/' + feature.id">{{ feature.title }}</a>
             </h1>
@@ -442,7 +441,7 @@ onBeforeUnmount(() => {
           />
         </section>
         <div class="section-title">
-          <h2>محبوب‌های موج‌کست</h2>
+          <h2>محبوب‌های NabuCast</h2>
           <a href="#/list/popular">مشاهدهٔ همه</a>
         </div>
         <Shows v-if="home" :items="popular" class="featured-shows" @play="latest" />
@@ -584,7 +583,12 @@ onBeforeUnmount(() => {
         <p v-if="route === 'library'" class="muted">کتابخانه در همین مرورگر ذخیره می‌شود.</p>
       </template>
       <footer>
-        موج‌کست <span>·</span> داده‌ها از
+        <div class="creator-links">
+          <a href="https://cast.nabuxai.com/app/" target="_blank" rel="noopener">استودیوی سازندگان</a>
+          <span>·</span>
+          <a href="https://cast.nabuxai.com/creators" target="_blank" rel="noopener">پادکست‌های سازندگان</a>
+        </div>
+        NabuCast <span>·</span> داده‌ها از
         <a href="https://podcastindex.org/" target="_blank" rel="noopener">Podcast Index</a> و خوراک ناشران
       </footer>
     </main>
@@ -603,8 +607,7 @@ onBeforeUnmount(() => {
       <a :href="'#/show/' + track.show.id" class="now"
         ><Artwork :show="track.show" />
         <div>
-          <strong dir="auto">{{ track.episode.title }}</strong
-          ><small>{{ track.show.title }}</small>
+          <strong dir="auto">{{ track.episode.title }}</strong><small>{{ track.show.title }}</small>
         </div></a
       >
       <div class="transport">

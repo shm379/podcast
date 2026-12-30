@@ -132,3 +132,20 @@ test('Telegram rejects missing or wrong secret and accepts a signed test request
   const r = await api(make(secret, JSON.stringify(update('/start'))), env)
   assert.equal((await r.json()).method, 'sendMessage')
 })
+
+test('Telegram uses the NabuCast public origin even when the webhook lives elsewhere', async () => {
+  const env = { TELEGRAM_BOT_TOKEN: 'test-only', PUBLIC_APP_URL: 'https://cast.nabuxai.com' }
+  const r = await api(
+    new Request(host + '/api/telegram', {
+      method: 'POST',
+      headers: { 'X-Telegram-Bot-Api-Secret-Token': await webhookSecret(env.TELEGRAM_BOT_TOKEN) },
+      body: JSON.stringify(update('/start')),
+    }),
+    env,
+  )
+  const reply = await r.json()
+  assert.match(reply.text, /NabuCast/)
+  for (const button of reply.reply_markup.inline_keyboard.flat()) {
+    assert.equal(new URL(button.web_app.url).origin, env.PUBLIC_APP_URL)
+  }
+})

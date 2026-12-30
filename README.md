@@ -1,8 +1,9 @@
-# موج‌کست | MojCast
+# NabuCast | پادکست فارسی
 
 A Persian, right-to-left podcast directory and Telegram Mini App. Browse 22 categories, explore 16 curated collections and search by show or creator. Listening history, playback position, bookmarks, theme and followed shows are local to the current browser profile. No Telegram identity is required to browse.
 
-- [Open MojCast](https://mojcast-fa.aaitco-llc.chatgpt.site)
+- [Open NabuCast](https://cast.nabuxai.com)
+- [Creator studio](https://cast.nabuxai.com/app/)
 - [Telegram bot](https://t.me/MojCastFarsiBot)
 
 ## Run
@@ -42,3 +43,18 @@ node scripts/check-build.mjs
 ```
 
 The importer removes dead, duplicate, empty and unsafe entries. Lists and featured selections are maintained in shared/lists.mjs. Their IDs refer to Podcast Index feed IDs. The episode seed contains metadata and public enclosure URLs, with up to 12 recent entries per selected show. Opening a show checks eligible publisher feeds for up to 100 recent items, then tries Apple metadata where available. Cached feed results last up to 15 minutes. Missing feeds and music listings link out to the podcast page. Show covers and episode titles belong to their respective publishers. The app serves selected small cover thumbnails and loads additional covers from their published URLs. It does not host audio. Playing an episode connects the listener directly to its publisher.
+
+## Domain deployment
+
+The public player and the existing publisher studio share cast.nabuxai.com. The Compose definition requires the existing Coolify network, HTTPS entry point, domain certificate and the studio's Traefik service named nabupodcast. The player handles the home page, Nuxt assets and its own directory endpoints. The original catalog remains available at /creators. Studio sessions, uploads, feeds, cover assets and audio stay on their existing service.
+
+Build from a clean checkout. Use a release-specific image tag for rollback.
+
+```sh
+export NABUCAST_RELEASE=$(git rev-parse --short=12 HEAD)
+docker compose -f compose.nabucast.yaml build player
+docker run --rm --network none nabucast:$NABUCAST_RELEASE node -e "import('./dist/server/index.js').then(async ({default:w})=>console.log((await (await w.fetch(new Request('https://cast.nabuxai.com/api/home'))).json()).total))"
+docker compose -f compose.nabucast.yaml up -d --no-build --wait
+```
+
+The hosted Worker also serves the original URL and authenticates Telegram callbacks. Its PUBLIC_APP_URL directs all Web App buttons to the custom domain. Keep the bot token on the webhook host. To revert to the original catalog, stop the player service. The studio runs in a separate project.
