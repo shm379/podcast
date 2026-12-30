@@ -1,0 +1,134 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { directory } from '../../lib/directory.mjs'
+import { makeApi } from '../../lib/api.mjs'
+import { duration, parseFeed, fetchEpisodes } from '../../lib/feed.mjs'
+import { reply, webhookSecret } from '../../lib/bot.mjs'
+import { featured, genres, lists, normalize } from '../../shared/lists.mjs'
+
+const load = (name) =>
+  name === 'thumbs'
+    ? fs.readdirSync('web-public/thumbs').map((n) => parseInt(n))
+    : JSON.parse(fs.readFileSync('data/' + name + '.json'))
+const catalog = load('catalog'),
+  episodes = load('episodes'),
+  db = directory(catalog, load('thumbs'))
+const api = makeApi(load),
+  host = 'https://example.org'
+const update = (text) => ({ message: { text, chat: { id: 123, type: 'private' } } })
+const get = (path) => api(new Request(host + '/api/' + path))
+test('distinct directory, plausible metadata and every genre populated', () => {
+  assert.ok(catalog.length > 10000)
+  assert.equal(db.byId.size, catalog.length)
+  assert.equal(
+    Object.values(db.counts).reduce((a, b) => a + b, 0),
+    catalog.length,
+  )
+  for (const genre of Object.keys(genres)) assert.ok(db.counts[genre] > 0)
+  for (const [id, title, , genre, count, , cover, url] of catalog) {
+    assert.ok(Number.isSafeInteger(id) && title && genres[genre] && count > 0)
+    assert.ok(!cover || cover.startsWith('https://'))
+    assert.ok(url.startsWith('https://'))
+  }
+})
+test('all curated IDs exist, each collection uses distinct shows and features are ready', () => {
+  assert.ok(lists.length >= 16)
+  assert.equal(lists.length, new Set(lists.map((l) => l.slug)).size)
+  for (const l of lists) {
+    assert.equal(new Set(l.ids).size, l.ids.length)
+    assert.deepEqual(
+      db.search({ list: l.slug }).items.map((s) => s.id),
+      l.ids,
+    )
+  }
+  for (const id of [...featured.map((f) => f.id), ...lists[0].ids.slice(0, 6)]) {
+    assert.ok(episodes[id]?.length)
+    assert.ok(fs.existsSync('web-public/thumbs/' + id + '.webp'))
+  }
+  for (const [id, items] of Object.entries(episodes)) {
+    assert.notEqual(db.byId.get(+id)[3], 'music')
+    for (const item of items) assert.ok(item.title && item.audio.startsWith('https://'))
+  }
+})
+test('search matches Arabic characters and both digit sets, including inside a collection', () => {
+  assert.equal(normalize('آب كيسه‌ ۱۶١'), normalize('اب کیسه161'))
+  assert.equal(db.search({ query: 'راديو راه' }).items[0].id, 744021)
+  assert.equal(db.search({ list: 'popular', query: 'طبقه 16' }).items[0].id, 152922)
+  assert.equal(db.search({ list: 'missing' }).total, 0)
+  assert.equal(db.search({ page: 0, limit: 900 }).items.length, 48)
+  const a = db.search({ genre: 'books', sort: 'latest' }),
+    b = db.search({ genre: 'books', sort: 'latest', page: 1 })
+  assert.equal(a.total, db.counts.books)
+  assert.ok(a.items.every((s) => s.genre === 'books'))
+  assert.ok(a.items.at(-1).last >= b.items[0].last)
+  assert.ok(!b.items.some((i) => a.items.some((j) => j.id === i.id)))
+})
+test('HTTP directory, offline detail and music fallback', async () => {
+  const home = await (await get('home')).json()
+  assert.equal(home.total, catalog.length)
+  assert.equal((await get('shows/0')).status, 404)
+  assert.deepEqual(
+    (await (await get('saved?ids=11284,0,744021')).json()).map((s) => s.id),
+    [11284, 744021],
+  )
+  const info = await (await get('shows/744021?recent=1')).json()
+  assert.equal(info.episodes.length, episodes[744021].length)
+  const music = await (await get('shows/' + catalog.find((r) => r[3] === 'music')[0])).json()
+  assert.deepEqual(music.episodes, [])
+  assert.ok(music.show.link.startsWith('https://'))
+})
+test('feed parsing keeps playable unique enclosures and ignores entity declarations', () => {
+  const item =
+    '<item><title><![CDATA[سلام <b>دوست</b>]]></title><itunes:duration>1:05:07</itunes:duration><enclosure type="audio/mpeg" url="https://cdn.example.org/voice?a=1&amp;b=2"/></item>'
+  assert.equal(duration('3:06'), 186)
+  assert.equal(duration('no'), 0)
+  const items = parseFeed(item + item + item.replace('https://cdn.example.org/voice', 'file:///test'))
+  assert.equal(items.length, 1)
+  assert.equal(items[0].seconds, 3907)
+  assert.equal(items[0].audio, 'https://cdn.example.org/voice?a=1&b=2')
+  assert.equal(parseFeed('<!ENTITY test "unsafe">' + item).length, 0)
+})
+test('only allowlisted publisher hosts can be requested, including on redirect', async () => {
+  let calls = 0
+  const request = async () => {
+    calls++
+    return Response.redirect('https://unlisted.example.org/')
+  }
+  await fetchEpisodes({ 7: 'https://unlisted.example.org/' }, request)
+  assert.equal(calls, 0)
+  await fetchEpisodes({ 7: 'https://feeds.acast.com/example' }, request)
+  assert.equal(calls, 1)
+})
+test('bot commands link to the correct view without conflicting with Telegram launch data', () => {
+  for (const cmd of ['/start', '/genres', '/lists', '/search', '/random', '/help', 'رادیو راه']) {
+    const out = reply(update(cmd), db, host)
+    assert.equal(out.method, 'sendMessage')
+    assert.equal(out.chat_id, 123)
+    for (const key of out.reply_markup.inline_keyboard.flat()) {
+      const url = new URL(key.web_app.url)
+      assert.equal(url.origin, host)
+      assert.ok(url.searchParams.has('open'))
+      assert.equal(url.hash, '')
+    }
+  }
+  const keys = reply(update('رادیو راه'), db, host).reply_markup.inline_keyboard.flat()
+  assert.equal(new URL(keys[0].web_app.url).searchParams.get('open'), 'show/744021')
+  assert.equal(new URL(keys.at(-1).web_app.url).searchParams.get('open'), 'search/رادیو راه')
+  assert.equal(reply({ message: { text: '/start', chat: { id: -1, type: 'group' } } }, db, host), null)
+})
+test('Telegram rejects missing or wrong secret and accepts a signed test request', async () => {
+  const env = { TELEGRAM_BOT_TOKEN: 'test-only' }
+  const make = (secret, body) =>
+    new Request(host + '/api/telegram', {
+      method: 'POST',
+      body,
+      headers: { 'x-telegram-bot-api-secret-token': secret },
+    })
+  const secret = await webhookSecret(env.TELEGRAM_BOT_TOKEN)
+  assert.equal((await api(make(secret, '{}'))).status, 403)
+  assert.equal((await api(make('invalid', '{}'), env)).status, 403)
+  assert.equal((await api(make(secret, 'invalid'), env)).status, 400)
+  const r = await api(make(secret, JSON.stringify(update('/start'))), env)
+  assert.equal((await r.json()).method, 'sendMessage')
+})

@@ -99,3 +99,8 @@ sw.*
 
 # Vim swap files
 *.swp
+
+.output/
+.data/
+.dev.vars
+*.tsbuildinfo

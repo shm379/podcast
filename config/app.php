@@ -1,6 +1,7 @@
 <?php
 
 return [
+    'podcast_url' => env('PUBLIC_APP_URL', 'https://mojcast-fa.aaitco-llc.chatgpt.site'),
 
     /*
     |--------------------------------------------------------------------------

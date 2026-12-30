@@ -6,3 +6,7 @@ mix.setPublicPath('public')
   .sass(path.join(root, 'resources/sass/app.scss'), 'public/css', {
     sassOptions: { fiber: false }
   })
+
+mix.webpackConfig({
+  resolveLoader: { modules: [path.join(__dirname, 'node_modules'), 'node_modules'] }
+})
