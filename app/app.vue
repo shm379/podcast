@@ -228,6 +228,25 @@ function navigate() {
   else tg?.BackButton?.hide()
   refresh()
 }
+function resetSearch() {
+  query.value = ''
+  search(true)
+  focus()
+}
+function onPlaying() {
+  playing.value = true
+  waiting.value = false
+  record()
+}
+function onPause() {
+  playing.value = false
+  waiting.value = false
+}
+function onError() {
+  failed.value = true
+  waiting.value = false
+  playing.value = false
+}
 function search(now = false) {
   clearTimeout(timer)
   const run = () => go('search/' + escapePart(query.value.trim()))
@@ -345,11 +364,7 @@ onBeforeUnmount(() => {
             v-if="query"
             type="button"
             aria-label="پاک کردن"
-            @click="
-              query = ''
-              search(true)
-              focus()
-            "
+            @click="resetSearch"
           >
             <X /></button
           ><kbd v-else>/</kbd>
@@ -576,23 +591,12 @@ onBeforeUnmount(() => {
     <audio
       ref="audio"
       preload="none"
-      @playing="
-        playing = true
-        waiting = false
-        record()
-      "
-      @pause="
-        playing = false
-        waiting = false
-      "
+      @playing="onPlaying"
+      @pause="onPause"
       @waiting="waiting = true"
       @timeupdate="onTime"
       @durationchange="Number.isFinite(audio.duration) && (length = audio.duration)"
-      @error="
-        failed = true
-        waiting = false
-        playing = false
-      "
+      @error="onError"
       @ended="onEnd"
     />
     <section v-if="track" class="player" aria-label="پخش‌کننده">
