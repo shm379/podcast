@@ -11,9 +11,9 @@ const load = (name) =>
   name === 'thumbs'
     ? fs.readdirSync('web-public/thumbs').map((n) => parseInt(n))
     : JSON.parse(fs.readFileSync('data/' + name + '.json'))
-const catalog = load('catalog'),
+const catalog = [...load('catalog'), ...load('world')],
   episodes = load('episodes'),
-  db = directory(catalog, load('thumbs'))
+  db = directory(load('catalog'), load('thumbs'), load('world'))
 const api = makeApi(load),
   host = 'https://example.org'
 const update = (text) => ({ message: { text, chat: { id: 123, type: 'private' } } })
@@ -101,7 +101,7 @@ test('only allowlisted publisher hosts can be requested, including on redirect',
   assert.equal(calls, 1)
 })
 test('bot commands link to the correct view without conflicting with Telegram launch data', () => {
-  for (const cmd of ['/start', '/genres', '/lists', '/search', '/random', '/help', 'رادیو راه']) {
+  for (const cmd of ['/start', '/genres', '/lists', '/search', '/random', '/world', '/help', 'رادیو راه']) {
     const out = reply(update(cmd), db, host)
     assert.equal(out.method, 'sendMessage')
     assert.equal(out.chat_id, 123)
@@ -148,4 +148,37 @@ test('Telegram uses the NabuCast public origin even when the webhook lives elsew
   for (const button of reply.reply_markup.inline_keyboard.flat()) {
     assert.equal(new URL(button.web_app.url).origin, env.PUBLIC_APP_URL)
   }
+})
+
+test('global filters combine with topic, chart rank and text, without duplicating a show', async () => {
+  const home = db.home()
+  assert.ok(home.international > 8000)
+  assert.ok(Object.keys(home.languages).length >= 200)
+  assert.ok(Object.keys(home.markets).length >= 160)
+  assert.equal(
+    Object.values(home.languages).reduce((a, b) => a + b),
+    home.total,
+  )
+  assert.equal(db.search({ scope: 'world' }).total, home.international)
+  assert.equal(db.search({ scope: 'world', language: 'fa' }).total, home.languages.fa)
+  const chart = await (await get('search?scope=world&market=us&language=en')).json()
+  assert.ok(chart.total > 35)
+  assert.ok(chart.items.every((r, i) => r.language === 'en' && r.rank > (chart.items[i - 1]?.rank || 0)))
+  const first = chart.items[0]
+  const filtered = db.search({ market: 'us', language: 'en', genre: first.genre, query: first.title })
+  assert.ok(filtered.items.some((x) => x.id === first.id && x.rank === first.rank))
+  assert.equal(db.search({ language: 'none' }).total, 0)
+  assert.equal(db.search({ market: 'constructor' }).total, 0)
+  assert.equal(normalize('café'), normalize('cafe'))
+  const world = load('world')
+  const ids = world.filter((row) => row[8]).map((row) => row[8])
+  assert.equal(ids.length, new Set(ids).size)
+  for (const row of world) {
+    assert.match(row[10], /^[a-z]{2,3}$/)
+    for (const rank of Object.values(row[11])) assert.ok(Number.isInteger(rank) && rank >= 1 && rank <= 100)
+  }
+  const paths = reply(update('/world'), db, host)
+    .reply_markup.inline_keyboard.flat()
+    .map((key) => new URL(key.web_app.url).searchParams.get('open'))
+  for (const path of ['world', 'world/en', 'world/ar', 'list/worldwide']) assert.ok(paths.includes(path))
 })

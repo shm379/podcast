@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import { parseFeed, fetchEpisodes } from '../lib/feed.mjs'
 import { lists, featured } from '../shared/lists.mjs'
-const rows = JSON.parse(fs.readFileSync('data/catalog.json'))
+const rows = ['catalog', 'world'].flatMap((name) => JSON.parse(fs.readFileSync('data/' + name + '.json')))
 const dest = 'data/episodes.json'
 const out = fs.existsSync(dest) ? JSON.parse(fs.readFileSync(dest)) : {}
 const curated = [...new Set([...featured.map((x) => x.id), ...lists.flatMap((l) => l.ids)])]

@@ -104,3 +104,5 @@ sw.*
 .data/
 .dev.vars
 *.tsbuildinfo
+
+__pycache__/

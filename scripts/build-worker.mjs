@@ -37,7 +37,8 @@ for (const path of fs.readdirSync(root, { recursive: true })) {
   }
 }
 if (!files['/index.html'] || !files['/images/sunset.webp']) throw Error('Missing Nuxt assets')
-for (const name of ['catalog', 'episodes']) records[name] = pack(fs.readFileSync('data/' + name + '.json'))
+for (const name of ['catalog', 'world', 'episodes'])
+  records[name] = pack(fs.readFileSync('data/' + name + '.json'))
 records.thumbs = pack(
   Buffer.from(
     JSON.stringify(

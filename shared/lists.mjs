@@ -122,13 +122,72 @@ export const lists = [
     'orange',
     [177749, 5781733, 11284, 7090293, 6782353, 744985, 3550530],
   ],
+  [
+    'worldwide',
+    'دور دنیا با هدفون',
+    'Headphones',
+    'blue',
+    [
+      204504, 522811, 634274, 95585, 4059359, 731422, 499394, 570656, 4066769, 1378476, 5345108, 609814,
+      1069612, 3387399, 720307, 219923,
+    ],
+  ],
+  [
+    'world-talk',
+    'گفت‌وگوهای پرطرفدار',
+    'MessagesSquare',
+    'violet',
+    [499394, 745287, 522811, 550168, 115534, 6421270, 3533818, 7346525],
+  ],
+  [
+    'world-science',
+    'علم و ایده به زبان‌های مختلف',
+    'Lightbulb',
+    'mint',
+    [980370, 1365758, 827592, 387129, 7550631, 4059359, 1067122],
+  ],
+  [
+    'world-history',
+    'تاریخ از چند نگاه',
+    'Landmark',
+    'orange',
+    [1365765, 767934, 3387399, 1160297, 311197, 499419],
+  ],
+  [
+    'world-news',
+    'خبر از چند قاره',
+    'Orbit',
+    'blue',
+    [204504, 743229, 731422, 609814, 1069612, 2136096, 4066769, 551367],
+  ],
+  [
+    'world-crime',
+    'پرونده‌های بین‌المللی',
+    'Fingerprint',
+    'cherry',
+    [743411, 851912, 5488811, 744587, 6570779, 7201163],
+  ],
+  [
+    'world-business',
+    'اقتصاد در زندگی روزمره',
+    'BriefcaseBusiness',
+    'orange',
+    [551334, 438184, 1115138, 499394, 5781733],
+  ],
+  [
+    'world-learning',
+    'تمرین شنیداری زبان',
+    'BookOpen',
+    'mint',
+    [385036, 5452207, 95585, 204504, 980370, 7090293],
+  ],
 ].map(([slug, title, icon, color, ids]) => ({ slug, title, icon, color, ids }))
 export const byList = (slug) => lists.find((l) => l.slug === slug)
 export const fa = (n) => Number(n).toLocaleString('fa-IR')
 export function normalize(value = '') {
   return value
     .toLowerCase()
-    .normalize('NFKC')
+    .normalize('NFKD')
     .replace(/[يى]/g, 'ی')
     .replace(/ك/g, 'ک')
     .replace(/[آأإ]/g, 'ا')

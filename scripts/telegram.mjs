@@ -20,6 +20,7 @@ if (process.argv[2] === 'setup') {
       ['start', 'شروع'],
       ['lists', 'فهرست‌های شنیدنی'],
       ['genres', 'دسته‌بندی‌ها'],
+      ['world', 'پادکست‌های جهان'],
       ['search', 'جست‌وجوی پادکست'],
       ['random', 'پیشنهاد تصادفی'],
     ].map(([command, description]) => ({ command, description })),
@@ -36,7 +37,11 @@ if (process.argv[2] === 'setup') {
 } else if (process.argv[2] === 'poll') {
   if ((await send('getWebhookInfo', {})).url)
     throw Error('Webhook is active. Polling cannot run concurrently.')
-  const db = directory(JSON.parse(readFileSync('data/catalog.json')))
+  const db = directory(
+    JSON.parse(readFileSync('data/catalog.json')),
+    [],
+    JSON.parse(readFileSync('data/world.json')),
+  )
   let offset = 0
   for (;;) {
     const updates = await send('getUpdates', { offset, timeout: 25, allowed_updates: ['message'] })

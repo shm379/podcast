@@ -1,6 +1,6 @@
-# NabuCast | پادکست فارسی
+# NabuCast | پادکست‌های ایران و جهان
 
-A Persian, right-to-left podcast directory and Telegram Mini App. Browse 22 categories, explore 16 curated collections and search by show or creator. Listening history, playback position, bookmarks, theme and followed shows are local to the current browser profile. No Telegram identity is required to browse.
+A multilingual podcast directory with a Persian right-to-left interface and Telegram Mini App. Browse 22 categories, explore 24 curated collections and search by show or creator. Listening history, playback position, bookmarks, theme and followed shows are local to the current browser profile. No Telegram identity is required to browse.
 
 - [Open NabuCast](https://cast.nabuxai.com)
 - [Creator studio](https://cast.nabuxai.com/app/)
@@ -26,16 +26,28 @@ The default port is 3000. Set PORT for the Node server. Deploy dist/server/index
 
 Set TELEGRAM_BOT_TOKEN in the server secret store and PUBLIC_APP_URL to the public HTTPS origin without a trailing slash. Never prefix the secret with NUXT_PUBLIC or commit credentials. Configure the bot once using npm run bot:setup from an environment with the same secret. This sets commands, the chat menu and the secret-checked webhook at /api/telegram. Use npm run bot:poll only on a development bot with no active webhook. Rotate the token in BotFather if exposed, update the secret and repeat setup.
 
-Commands include /start, /genres, /lists, /random and /search followed by text. Plain text searches work in private chats. Links use a query parameter so Telegram can supply its own launch fragment. The app neither stores Telegram profile data nor accepts the launch fragment as proof of identity.
+Commands include /start, /world, /genres, /lists, /random and /search followed by text. Plain text searches work in private chats. Links use a query parameter so Telegram can supply its own launch fragment. The app neither stores Telegram profile data nor accepts the launch fragment as proof of identity.
+
+## Listening with captions
+
+Select an episode and open the captions button. Set the spoken language and choose to generate text. The app streams publisher MP3s directly to a dedicated worker using mpg123-decoder. CORS, redirects, dynamic ads and network access vary by publisher. The listener can supply an MP3 or import timed SRT/VTT when direct reading is unavailable. Other browser-decodable local formats are limited to 24 MB and 30 minutes. Use the time offset to align a different edition.
+
+[TinyASR](https://github.com/dkaraush/tinyasr) is loaded from a pinned revision for 75 language options. The app verifies the WASM digest, caches models where supported and processes 16 kHz mono PCM locally. Enhanced mode uses a wider search beam, optional paragraph model and script-specific cleanup. Output is an editable machine transcription. Click a line to seek, edit either text, export SRT/VTT/TXT, or save in this browser. Close the panel to keep listening with the current line over the player. Changing episodes releases the worker and discards unsaved text.
+
+Translation is opt-in per episode. The [Chrome Translator API](https://developer.chrome.com/docs/ai/translator-api) checks device and language-pair availability and may install a language pack. Alternatively a separate worker uses [Transformers.js](https://github.com/huggingface/transformers.js) via jsDelivr and the [quantized M2M100 model](https://huggingface.co/Xenova/m2m100_418M) via Hugging Face. Allow about 660 MB for model downloads plus working memory. This is best suited to desktop browsers with WebAssembly. Both options translate on the device and can follow new lines during transcription. Opening an external Google Translate link sends only the selected line and language codes to Google. Local audio and transcripts have no server upload endpoint. Some webviews lack the required APIs. Use an up-to-date standalone browser if necessary.
 
 ## Directory and media
 
 Data comes from the [Podcast Index public datasets](https://github.com/Podcastindex-org/web-ui/blob/master/server/data/public_datasets.json) and publisher RSS feeds. The bundled directory was generated from the 26 December 2026 snapshot. Language tags and categories are publisher-supplied, with additional topic rules and editorial adjustments. It is an index, not a guarantee of complete coverage or availability.
 
-To refresh from an extracted Podcast Index database, run these steps and review the results before deployment.
+The world tab adds 8,125 shows alongside the Persian directory. The selection matches 6,776 distinct shows from [Apple Podcasts charts](https://podcasts.apple.com/us/charts/shows) across 168 storefronts on 30 December 2026, with supplementary Podcast Index selections for less represented languages. It preserves original per-market chart positions, including gaps for unmatched entries. Global ordering uses a sum of reciprocal ranks with a five-place offset. Market and language are independent filters. The 206 language tags span the combined directory. Each language has different recognition, translation and playback availability.
+
+To refresh, install pycountry in a Python 3.10+ environment and use the extracted Podcast Index database. Review the results, revise the chart date in the UI and check curated IDs before deployment.
 
 ```sh
 npm run catalog:build -- /path/to/podcastindex_feeds.db
+python3 scripts/charts.py /tmp/nabucast-charts.json
+python3 scripts/world.py /path/to/podcastindex_feeds.db /tmp/nabucast-charts.json
 node scripts/seed.mjs
 npm test
 npm run build
