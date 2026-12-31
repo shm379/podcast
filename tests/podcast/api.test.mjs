@@ -5,7 +5,7 @@ import { directory } from '../../lib/directory.mjs'
 import { makeApi } from '../../lib/api.mjs'
 import { duration, parseFeed, fetchEpisodes } from '../../lib/feed.mjs'
 import { orderEpisodes } from '../../shared/episodes.mjs'
-import { ownPhone, reply, webhookSecret } from '../../lib/bot.mjs'
+import { botLanguages, ownPhone, reply, userLanguage, webhookSecret } from '../../lib/bot.mjs'
 import { featured, genres, lists, normalize } from '../../shared/lists.mjs'
 
 const load = (name) =>
@@ -267,7 +267,41 @@ test('with a user store the bot asks for the sender’s own number before anythi
   assert.equal(saved.size, 0)
   const welcome = await send(contact(base.from.id, '989120000000'))
   assert.ok(welcome.reply_markup.inline_keyboard.length)
-  assert.deepEqual([...saved], [[String(base.from.id), '+989120000000']])
+  assert.deepEqual([...saved], [[String(base.from.id), '{"phone":"+989120000000"}']])
+  // The language keyboard changes the answers and is remembered with the number.
+  const picker = await send({ ...base, text: '/language' })
+  assert.deepEqual(picker.reply_markup.keyboard.flat().map((k) => k.text).slice(0, 2), ['فارسی', 'English'])
+  const english = await send({ ...base, text: 'English' })
+  assert.match(english.text, /now speaks English[\s\S]*Welcome to NabuCast/)
+  assert.equal(JSON.parse(saved.get(String(base.from.id))).lang, 'en')
+  assert.equal((await send({ ...base, text: '/world' })).text, 'Which language shall we start with?')
   assert.ok((await send({ ...base, text: '/world' })).reply_markup.inline_keyboard)
   assert.equal(ownPhone({ message: { ...contact(base.from.id, '+989120000000'), chat: { id: -5, type: 'group' } } }), null)
+})
+test('the bot speaks the Telegram language of each user and falls back to English', () => {
+  const from = (language_code, text = '/start') => ({
+    message: { text, from: { id: 5, language_code }, chat: { id: 5, type: 'private' } },
+  })
+  assert.equal(botLanguages.length, 8)
+  assert.deepEqual(
+    ['fa', 'en-US', 'ar', 'tr', 'es-419', 'fr', 'de', 'ru', 'ja', undefined].map((c) => userLanguage(from(c))),
+    ['fa', 'en', 'ar', 'tr', 'es', 'fr', 'de', 'ru', 'en', 'fa'],
+  )
+  assert.equal(userLanguage(from('ru'), 'tr'), 'tr')
+  const seen = new Set()
+  for (const code of botLanguages)
+    for (const cmd of ['/start', '/world', '/genres', '/lists', '/random', '/language', '/search', 'the daily', 'zzzzqq']) {
+      const out = reply(from(code, cmd), db, host)
+      assert.ok(out.text.length > 5 && !out.text.includes('undefined'), code + ' ' + cmd)
+      const keys = (out.reply_markup.inline_keyboard || out.reply_markup.keyboard).flat()
+      assert.ok(keys.length && keys.every((k) => k.text && !k.text.includes('undefined')), code + ' ' + cmd)
+      if (cmd === '/start') seen.add(out.text)
+    }
+  assert.equal(seen.size, 8)
+  const german = reply(from('de', '/genres'), db, host).reply_markup.inline_keyboard.flat()
+  assert.equal(german.length, 22)
+  assert.equal(german[1].text, 'Geschichte')
+  const hit = reply(from('en', 'the daily'), db, host)
+  assert.match(hit.text, /results for “the daily”[\s\S]*🎙 The Daily\n👤 The New York Times\n🏷 News & politics\n🎧 1,000 episodes/)
+  assert.equal(new URL(reply(from('es'), db, host).reply_markup.inline_keyboard[0][0].web_app.url).searchParams.get('open'), 'world/es')
 })

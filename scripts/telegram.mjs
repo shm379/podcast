@@ -15,16 +15,27 @@ async function send(method, body) {
   return (await res.json()).result
 }
 if (process.argv[2] === 'setup') {
-  await send('setMyCommands', {
-    commands: [
-      ['start', 'شروع'],
-      ['lists', 'فهرست‌های شنیدنی'],
-      ['genres', 'دسته‌بندی‌ها'],
-      ['world', 'پادکست‌های جهان'],
-      ['search', 'جست‌وجوی پادکست'],
-      ['random', 'پیشنهاد تصادفی'],
-    ].map(([command, description]) => ({ command, description })),
-  })
+  // Commands and the profile text in each interface language; Persian is also the default.
+  const texts = {
+    fa: ['شروع', 'فهرست‌های شنیدنی', 'دسته‌بندی‌ها', 'پادکست‌های جهان', 'جست‌وجوی پادکست', 'پیشنهاد تصادفی', 'زبان ربات', 'پادکست‌های ایران و جهان، با متن هم‌زمان و زیرنویس ترجمه‌شده.'],
+    en: ['Start', 'Collections', 'Topics', 'Podcasts of the world', 'Search for a podcast', 'Surprise me', 'Bot language', 'Podcasts from Iran and the world, with live transcripts and translated captions.'],
+    ar: ['ابدأ', 'القوائم', 'المواضيع', 'بودكاست العالم', 'ابحث عن بودكاست', 'اقتراح عشوائي', 'لغة البوت', 'بودكاست من إيران والعالم، مع نص مباشر وترجمة.'],
+    tr: ['Başla', 'Listeler', 'Konular', 'Dünya podcastleri', 'Podcast ara', 'Rastgele öneri', 'Bot dili', 'İran’dan ve dünyadan podcastler; canlı metin ve çevrilmiş altyazıyla.'],
+    es: ['Empezar', 'Colecciones', 'Temas', 'Pódcast del mundo', 'Buscar un pódcast', 'Sorpréndeme', 'Idioma del bot', 'Pódcast de Irán y del mundo, con transcripción en vivo y subtítulos traducidos.'],
+    fr: ['Démarrer', 'Sélections', 'Thèmes', 'Podcasts du monde', 'Chercher un podcast', 'Au hasard', 'Langue du bot', 'Des podcasts d’Iran et du monde, avec transcription en direct et sous-titres traduits.'],
+    de: ['Start', 'Sammlungen', 'Themen', 'Podcasts der Welt', 'Podcast suchen', 'Überrasch mich', 'Sprache des Bots', 'Podcasts aus dem Iran und der Welt, mit Live-Transkript und übersetzten Untertiteln.'],
+    ru: ['Начать', 'Подборки', 'Темы', 'Подкасты мира', 'Найти подкаст', 'Случайный подкаст', 'Язык бота', 'Подкасты Ирана и мира с живой расшифровкой и переводом субтитров.'],
+  }
+  const names = ['start', 'lists', 'genres', 'world', 'search', 'random', 'language']
+  for (const [code, labels] of [['', texts.fa], ...Object.entries(texts)]) {
+    const language_code = code || undefined
+    await send('setMyCommands', {
+      commands: names.map((command, i) => ({ command, description: labels[i] })),
+      language_code,
+    })
+    await send('setMyShortDescription', { short_description: labels[7], language_code })
+    await send('setMyDescription', { description: labels[7], language_code })
+  }
   await send('setChatMenuButton', {
     menu_button: { type: 'web_app', text: 'NabuCast', web_app: { url: origin } },
   })
