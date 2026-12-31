@@ -47,10 +47,10 @@ const wd = async (method, path, body) => {
 const profile = fs.mkdtempSync('/tmp/probe-')
 if (which.startsWith('chrome')) {
   fs.mkdirSync(profile + '/Default')
-  fs.writeFileSync(profile + '/Default/Preferences', JSON.stringify({ profile: { content_settings: { exceptions: { auto_picture_in_picture: { 'http://127.0.0.1:3000,*': { setting: 1 } } } } } }))
+  fs.writeFileSync(profile + '/Default/Preferences', JSON.stringify({ profile: { content_settings: { exceptions: { auto_picture_in_picture: { 'http://127.0.0.1:3000,*': { setting: 1, last_modified: '13400000000000000' } } } } } }))
 }
 const caps = which.startsWith('chrome')
-  ? { browserName: 'chrome', 'goog:chromeOptions': { args: ['--no-sandbox', '--user-data-dir=' + profile, '--window-size=1200,850', '--no-first-run'], excludeSwitches: [] } }
+  ? { browserName: 'chrome', 'goog:chromeOptions': { args: ['--no-sandbox', '--user-data-dir=' + profile, '--window-size=1200,850', '--no-first-run', '--enable-features=AutoPictureInPictureForVideoPlayback,MediaSessionEnterPictureInPicture,BrowserInitiatedAutomaticPictureInPicture'], excludeSwitches: [] } }
   : which === 'firefox' ? { browserName: 'firefox', 'moz:firefoxOptions': { prefs: { 'media.autoplay.default': 0 } } } : { browserName: 'safari' }
 let S
 try {
@@ -61,7 +61,8 @@ try {
   const go = (url) => wd('POST', S + '/url', { url })
   const click = async (css) => { const e = await wd('POST', S + '/element', { using: 'css selector', value: css }); await wd('POST', S + '/element/' + Object.values(e)[0] + '/click', {}) }
   const until = async (name, script, ...args) => { for (let i = 0; i < 40; i++) { const v = await run(script, ...args).catch(() => null); if (v) { note(name, v); return v } await wait(250) } note(name, false) }
-  const shot = async (name) => { try { fs.writeFileSync(`${out}/${which}-${name}.png`, Buffer.from(await wd('GET', S + '/screenshot'), 'base64')) } catch (e) { console.log(e.message) } try { execSync(which === 'safari' ? `screencapture -x ${out}/${which}-${name}-screen.png` : `import -window root ${out}/${which}-${name}-screen.png`) } catch {} }
+  const shot = async (name) => { try { fs.writeFileSync(`${out}/${which}-${name}.png`, Buffer.from(await wd('GET', S + '/screenshot'), 'base64')) } catch (e) { console.log(e.message) } try { execSync(which === 'safari' ? `screencapture -x ${out}/${which}-${name}-screen.png` : `import -window root ${out}/${which}-${name}-screen.png`) } catch {}
+    for (const f of [`${out}/${which}-${name}.png`, `${out}/${which}-${name}-screen.png`]) try { execSync(which === 'safari' ? `sips -Z 900 -s format jpeg ${f} --out /tmp/s.jpg` : `convert ${f} -resize 900x -quality 60 /tmp/s.jpg`, { stdio: 'ignore' }); console.log('IMG ' + f.split('/')[1] + ' ' + fs.readFileSync('/tmp/s.jpg').toString('base64')) } catch {} }
   if (which === 'chrome-video') await wd('POST', S + '/goog/cdp/execute', { cmd: 'Page.addScriptToEvaluateOnNewDocument', params: { source: 'delete window.documentPictureInPicture' } })
   await wd('POST', S + '/timeouts', { implicit: 8000 })
   await go('http://127.0.0.1:3000/')
@@ -113,14 +114,17 @@ try {
   // Another tab
   const main = await wd('GET', S + '/window')
   if (which !== 'safari') {
+    await run(`window.__log=[];const orig=navigator.userActivation;setInterval(()=>{const w=window.documentPictureInPicture&&documentPictureInPicture.window;const v=[document.visibilityState,!!w,!!document.pictureInPictureElement,w&&w.document.querySelector('.pip-lines')?.textContent.slice(0,40)].join('|');if(__log.at(-1)!==v)__log.push(v)},200)`)
     await wait(2500)
     const { handle } = await wd('POST', S + '/window/new', { type: 'tab' })
     await wd('POST', S + '/window', { handle })
     if (which.startsWith('chrome')) { const t = await wd('POST', S + '/goog/cdp/execute', { cmd: 'Target.getTargetInfo', params: {} }); await wd('POST', S + '/goog/cdp/execute', { cmd: 'Target.activateTarget', params: { targetId: t.targetInfo.targetId } }) }
     await go('data:text/html,<h1>another tab</h1>')
-    await wait(3500)
+    await wait(5000)
     await shot('other-tab')
     await wd('POST', S + '/window', { handle: main }).catch((e) => console.log(e.message))
+    await wait(800)
+    note('while another tab was in front', await run('return window.__log'))
     note('seen from the first tab', await run(`return {hidden:document.visibilityState,doc:!!(window.documentPictureInPicture&&documentPictureInPicture.window),video:!!document.pictureInPictureElement,text:window.documentPictureInPicture&&documentPictureInPicture.window&&documentPictureInPicture.window.document.querySelector('.pip-lines')?.textContent,t:document.querySelector('audio').currentTime}`))
   }
 } catch (e) { note('error ' + e.message, false) }
