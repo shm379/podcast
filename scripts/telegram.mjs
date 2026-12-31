@@ -27,21 +27,46 @@ if (process.argv[2] === 'setup') {
     ru: ['Начать', 'Подборки', 'Темы', 'Подкасты мира', 'Найти подкаст', 'Случайный подкаст', 'Язык бота', 'Подкасты Ирана и мира с живой расшифровкой и переводом субтитров.'],
   }
   const names = ['start', 'lists', 'genres', 'world', 'search', 'random', 'language']
+  const rights = {
+    fa: ['حریم خصوصی', 'حذف اطلاعات من'],
+    en: ['Privacy', 'Delete my data'],
+    ar: ['الخصوصية', 'حذف بياناتي'],
+    tr: ['Gizlilik', 'Verilerimi sil'],
+    es: ['Privacidad', 'Borrar mis datos'],
+    fr: ['Confidentialité', 'Supprimer mes données'],
+    de: ['Datenschutz', 'Meine Daten löschen'],
+    ru: ['Конфиденциальность', 'Удалить мои данные'],
+  }
+  // Users must pass the channel and the phone number first, so the app button is given to each
+  // of them by the webhook. Without the bot as an administrator the channel cannot be checked.
+  const channel = process.env.NABUCAST_CHANNEL,
+    gated = !!(channel || process.env.NABUCAST_USERS_FILE)
+  if (channel) {
+    const me = await send('getMe', {})
+    const { status } = await send('getChatMember', { chat_id: channel, user_id: me.id }).catch(() => ({}))
+    if (status !== 'administrator') throw Error('Make @' + me.username + ' an administrator of ' + channel + ' first')
+  }
   for (const [code, labels] of [['', texts.fa], ...Object.entries(texts)]) {
     const language_code = code || undefined
     await send('setMyCommands', {
-      commands: names.map((command, i) => ({ command, description: labels[i] })),
+      commands: [
+        ...names.map((command, i) => ({ command, description: labels[i] })),
+        ...(gated ? ['privacy', 'delete'] : []).map((command, i) => ({
+          command,
+          description: rights[code || 'fa'][i],
+        })),
+      ],
       language_code,
     })
     await send('setMyShortDescription', { short_description: labels[7], language_code })
     await send('setMyDescription', { description: labels[7], language_code })
   }
   await send('setChatMenuButton', {
-    menu_button: { type: 'web_app', text: 'NabuCast', web_app: { url: origin } },
+    menu_button: gated ? { type: 'commands' } : { type: 'web_app', text: 'NabuCast', web_app: { url: origin } },
   })
   await send('setWebhook', {
     url: origin + '/api/telegram',
-    allowed_updates: ['message'],
+    allowed_updates: ['message', 'callback_query'],
     secret_token: await webhookSecret(key),
   })
   console.log('Telegram webhook and menu configured.')
