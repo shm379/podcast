@@ -27,6 +27,8 @@ import {
   subtitleText,
   timeLabel,
 } from '../../shared/subtitles.mjs'
+import { END, addSpan, insertCue, nextJob, reach } from '../../shared/captions.mjs'
+import { captionsKey, heavyDownload, keepStorage, loadText, removeText, saveText } from '../utils/captions'
 
 const props = defineProps({
   track: { type: Object, required: true },
@@ -41,23 +43,34 @@ const dialog = ref(),
   audioFile = ref(),
   textFile = ref()
 const episode = props.track.episode
+const textKey = captionsKey(props.track)
+// The listener's choices hold for every episode. Captions and translation are on from the start.
+const settings = reactive({ on: true, target: 'fa', mode: 'local', enhanced: true })
+try {
+  Object.assign(settings, JSON.parse(localStorage.getItem('nabucast:captions')))
+} catch {}
+watch(settings, (value) => {
+  try {
+    localStorage.setItem('nabucast:captions', JSON.stringify(value))
+  } catch {}
+})
 const source = ref(asrLanguage(props.track.show.language || 'fa'))
-const target = ref(source.value === 'fa' ? 'en' : 'fa')
-const enhanced = ref(true),
-  mode = ref('chrome'),
+const target = ref(settings.target),
+  mode = ref(settings.mode),
   chromeStatus = ref('checking')
 const stage = ref(''),
   issue = ref(''),
   progress = ref(0),
   advanced = ref(false)
 const translating = ref(false),
-  translated = ref({}),
+  paused = ref(false),
   translationIssue = ref(''),
   modelMB = ref(0)
+// Each line carries its translations: tr[language] = { text, final }.
 const cues = ref([]),
   follow = ref(true),
   filter = ref(''),
-  edit = ref(-1),
+  edit = shallowRef(null),
   change = ref(''),
   correction = ref('')
 const notice = ref(''),
@@ -88,6 +101,9 @@ const allTargets = computed(() =>
 )
 const canRecognize = computed(() => Object.hasOwn(packs, source.value))
 const canLocal = computed(() => [source.value, target.value].every((x) => mtCodes.includes(mtCode(x))))
+// Chrome's translator covers a few languages that the local model lacks.
+const engine = computed(() => (mode.value === 'local' && canLocal.value ? 'local' : 'chrome'))
+const wanted = computed(() => target.value !== source.value)
 const active = computed(() => currentCue(cues.value, props.position - offset.value))
 const line = computed(() => cues.value[active.value])
 const selected = computed(() => {
@@ -95,11 +111,13 @@ const selected = computed(() => {
   const next = cues.value.findIndex((c) => c.start >= props.position - offset.value)
   return next < 0 ? Math.max(0, cues.value.length - 1) : next
 })
+const translation = (cue) => (wanted.value && cue?.tr?.[target.value]?.text) || ''
+const translatedCount = computed(() => cues.value.filter((c) => c.tr?.[target.value]?.final).length)
 const visible = computed(() => {
   const q = filter.value.trim().toLowerCase()
   return cues.value
     .map((c, i) => i)
-    .filter((i) => !q || (cues.value[i].text + ' ' + (translated.value[i] || '')).toLowerCase().includes(q))
+    .filter((i) => !q || (cues.value[i].text + ' ' + translation(cues.value[i])).toLowerCase().includes(q))
 })
 const stageMessage = computed(
   () =>
@@ -110,18 +128,25 @@ const stageMessage = computed(
       speech: 'در حال تبدیل گفتار روی دستگاه',
     })[stage.value],
 )
-const sourceKey = 'nabucast:transcript:' + props.track.show.id + ':' + episode.date + ':' + episode.title
-const streaming = ref(false)
+// 'held' waits for one tap, because the listener's browser asks sites to save data.
+const auto = ref('loading'),
+  kept = ref(false)
 let asr,
   mt,
+  ready,
   abort,
   translator,
   job = 0,
   translationJob = 0,
   availabilityCheck = 0,
   disposed = false
-const saved = ref(false),
-  overlay = ref(true)
+let working = null,
+  spans = [],
+  live = null,
+  fromFile = false,
+  tries = 0,
+  dirty = false,
+  timer
 function compare(a, b) {
   return languageName(a).localeCompare(languageName(b), 'fa')
 }
@@ -149,84 +174,95 @@ async function availability() {
   chromeStatus.value = 'checking'
   let status = 'unavailable'
   try {
-    if (globalThis.Translator)
+    if (globalThis.Translator && wanted.value)
       status = await globalThis.Translator.availability({
         sourceLanguage: source.value,
         targetLanguage: target.value,
       })
   } catch {}
-  if (mine === availabilityCheck) chromeStatus.value = status
+  if (mine === availabilityCheck) {
+    chromeStatus.value = status
+    translateNext()
+  }
 }
-watch([source, target], () => {
-  if (target.value === source.value) target.value = source.value === 'fa' ? 'en' : 'fa'
+watch([source, target, mode], ([from, to], [before]) => {
   stopTranslation()
-  translated.value = {}
   translationIssue.value = ''
-  availability()
-})
-onMounted(() => {
-  availability()
-  try {
-    saved.value = !!localStorage.getItem(sourceKey)
-  } catch {}
-})
-function save() {
-  try {
-    localStorage.setItem(
-      sourceKey,
-      JSON.stringify({
-        source: source.value,
-        target: target.value,
-        cues: cues.value,
-        translated: translated.value,
-        offset: offset.value,
-      }),
-    )
-    saved.value = true
-    notice.value = 'متن و ترجمه در همین مرورگر ذخیره شد.'
-  } catch {
-    notice.value = 'فضای کافی نیست. فایل زیرنویس را دریافت کنید.'
-  }
-}
-function restore() {
-  try {
-    const item = JSON.parse(localStorage.getItem(sourceKey))
-    if (!Array.isArray(item.cues) || !item.cues.length) throw Error()
+  paused.value = false
+  if (from !== before) {
     stopSpeech()
-    stopTranslation()
-    source.value = item.source
-    target.value = item.target
-    replace(item.cues)
-    offset.value = Number(item.offset) || 0
-    nextTick(() => {
-      translated.value = item.translated || {}
-      showLine()
-    })
-  } catch {
-    notice.value = 'متن ذخیره‌شده قابل خواندن نیست.'
+    tries = 0
+    // Text in another language than the speech is of no use, unless the listener brought it.
+    if (!fromFile) replace([])
+    else for (const cue of cues.value) delete cue.tr
+  } else if (to !== from) settings.target = to
+  availability()
+  keepUp()
+})
+onMounted(async () => {
+  availability()
+  timer = setInterval(save, 8000)
+  addEventListener('pagehide', save)
+  const [stored, heavy] = await Promise.all([loadText(textKey), heavyDownload()])
+  if (disposed) return
+  if (stored && !cues.value.length && !stage.value) {
+    source.value = stored.source
+    // The watcher above clears the text when the language changes, so this comes after it.
+    await nextTick()
+    cues.value = stored.cues
+    spans = stored.spans
+    fromFile = stored.fromFile
+    offset.value = stored.offset
+    kept.value = true
   }
+  auto.value = heavy ? 'held' : 'on'
+  keepUp()
+  translateNext()
+})
+// Stored without asking, so an episode is transcribed and translated once.
+function save() {
+  if (!dirty) return
+  dirty = false
+  const edge = live?.last ? addSpan(spans, [live.from, live.last.end]) : spans
+  saveText(textKey, {
+    source: source.value,
+    cues: toRaw(cues.value),
+    spans: edge,
+    fromFile,
+    offset: offset.value,
+  }).then((done) => {
+    if (done) kept.value = true
+    else if (!disposed) notice.value = 'فضای کافی برای نگه داشتن متن نیست. فایل زیرنویس را دریافت کنید.'
+  })
 }
-function remove() {
-  try {
-    localStorage.removeItem(sourceKey)
-    saved.value = false
-    notice.value = 'نسخهٔ ذخیره‌شده از این دستگاه پاک شد.'
-  } catch {}
+async function remove() {
+  stopSpeech()
+  stopTranslation()
+  replace([])
+  auto.value = 'off'
+  await removeText(textKey)
+  kept.value = false
+  notice.value = 'متن و ترجمهٔ این قسمت از این دستگاه پاک شد. تا زیرنویس را دوباره روشن نکنید ساخته نمی‌شود.'
 }
 function replace(rows) {
   cues.value = rows
-  translated.value = {}
+  spans = []
+  fromFile = false
+  dirty = rows.length > 0
   issue.value = translationIssue.value = notice.value = filter.value = ''
   follow.value = true
-  edit.value = -1
+  edit.value = null
   offset.value = 0
 }
 function stopSpeech() {
   ++job
-  streaming.value = false
+  // Speech after the last finished line was heard but not written down, so it is not covered.
+  if (live?.last) spans = addSpan(spans, [live.from, live.last.end])
+  live = null
   asr?.terminate()
   asr = undefined
   stage.value = ''
+  progress.value = 0
 }
 function stopTranslation() {
   ++translationJob
@@ -238,6 +274,7 @@ function stopTranslation() {
   translator = undefined
   mt?.terminate()
   mt = undefined
+  ready = working = null
   translating.value = false
   modelMB.value = 0
 }
@@ -253,16 +290,64 @@ function failure(code) {
       decode: 'این فایل قابل خواندن نیست یا برای حافظهٔ این دستگاه بزرگ است. نسخهٔ MP3 را امتحان کنید.',
       empty: 'گفتاری شناسایی نشد. زبان برنامه را بررسی کنید.',
     }[code] || 'پردازش در این مرورگر ممکن نشد.'
+  translateNext()
 }
-async function startSpeech(file) {
-  if (stage.value || !canRecognize.value) return
-  stopTranslation()
+// Keeps the transcript ahead of the listener: starts where they are, follows their jumps and
+// leaves out what is there already.
+function keepUp() {
+  if (!settings.on || auto.value !== 'on' || !props.playing || fromFile || !canRecognize.value) return
+  const time = props.position
+  if (live) {
+    if (live.whole) return
+    if (reach(spans, time) != null || stage.value !== 'speech') return
+    if (time < live.from - 2) startSpeech(null, time - 2)
+    else if (time > Math.max(live.at, live.skip) + 20) {
+      live.skip = time
+      asr.postMessage({ skip: time - 2 })
+    }
+    return
+  }
+  if (stage.value || tries > 1) return
+  const edge = reach(spans, time)
+  if (edge != null && edge > Math.min(time + 90, (props.duration || END) - 5)) return
+  startSpeech(null, edge ?? time - 2)
+}
+watch([() => props.playing, () => Math.floor(props.position)], () => {
+  keepUp()
+  translateNext()
+})
+function turnOn() {
+  settings.on = true
+  auto.value = 'on'
+}
+const shown = computed(() => settings.on && auto.value !== 'off')
+function toggleCaptions() {
+  settings.on = !shown.value
+  auto.value = 'on'
+  tries = 0
+  paused.value = false
+  if (settings.on) {
+    keepUp()
+    translateNext()
+  } else {
+    stopSpeech()
+    stopTranslation()
+  }
+}
+function release() {
+  auto.value = 'on'
+  keepUp()
+}
+async function startSpeech(file, start) {
+  if (!canRecognize.value) return
+  stopSpeech()
   const mine = ++job
-  streaming.value = false
+  const byHand = start == null
+  if (byHand) turnOn()
   const language = source.value
   issue.value = notice.value = ''
   stage.value = 'source'
-  progress.value = 0
+  tries++
   let received = false
   try {
     let pcm
@@ -280,26 +365,47 @@ async function startSpeech(file) {
       }
     }
     asr = new Worker(new URL('../workers/transcribe.js', import.meta.url), { type: 'module' })
+    const from = Math.max(0, start || 0)
+    live = { from, at: from, skip: 0, last: null, whole: byHand }
     asr.onmessage = ({ data }) => {
       if (mine !== job || disposed) return
       if (data.error) return failure(data.error)
       if (data.stage) stage.value = data.stage
+      if (data.stage === 'speech') {
+        keepStorage()
+        keepUp()
+      }
       if (data.percent != null) progress.value = data.percent
+      if (data.open != null) live = { ...live, from: data.open, at: data.open, last: null }
+      if (data.at) live.at = data.at
       if (data.cues?.length) {
         if (!received) {
-          stopTranslation()
-          replace([])
+          if (byHand) {
+            stopTranslation()
+            replace([])
+          }
           received = true
-          streaming.value = true
+          tries = 0
           advanced.value = false
         }
-        cues.value.push(...data.cues)
+        for (const cue of data.cues) if (insertCue(cues.value, cue)) live.last = cue
+        dirty = true
+        translateNext()
+      }
+      if (data.span) {
+        spans = addSpan(spans, data.span)
+        live.last = null
+        dirty = true
+        translateNext()
       }
       if (data.done) {
-        if (!received) failure('empty')
+        if (!cues.value.length) failure('empty')
         else {
+          live = null
           stopSpeech()
           notice.value = 'تبدیل گفتار کامل شد.'
+          save()
+          translateNext()
         }
       }
     }
@@ -309,11 +415,13 @@ async function startSpeech(file) {
     asr.postMessage(
       {
         language,
-        enhanced: enhanced.value,
+        enhanced: settings.enhanced,
         source: episode.audio,
         local: pcm ? null : file,
         pcm,
         duration: props.duration,
+        start: live.from,
+        covered: byHand ? [] : spans,
       },
       pcm ? [pcm.buffer] : [],
     )
@@ -337,10 +445,15 @@ function upload(event, type) {
       if (mine !== job) return
       const rows = parseSubtitles(text)
       if (!rows.length) throw Error()
+      stopSpeech()
       stopTranslation()
       replace(rows)
+      spans = [[0, END]]
+      fromFile = true
+      turnOn()
       advanced.value = false
       nextTick(showLine)
+      translateNext()
     })
     .catch(() => {
       issue.value = 'زمان‌بندی معتبری در فایل SRT یا VTT پیدا نشد.'
@@ -353,7 +466,7 @@ function download() {
     end: Math.max(0.08, c.end + offset.value),
   }))
   const url = URL.createObjectURL(
-    new Blob([subtitleText(rows, translated.value, format.value)], {
+    new Blob([subtitleText(rows, cues.value.map(translation), format.value)], {
       type: format.value === 'vtt' ? 'text/vtt;charset=utf-8' : 'text/plain;charset=utf-8',
     }),
   )
@@ -363,125 +476,169 @@ function download() {
   el.click()
   setTimeout(() => URL.revokeObjectURL(url), 20000)
 }
+function setOffset() {
+  offset.value = Math.max(-3600, Math.min(3600, Number(offset.value) || 0))
+  dirty = true
+}
+function setTranslation(cue, text, final) {
+  cue.tr = { ...cue.tr, [target.value]: { text, final } }
+  dirty = true
+}
 function editLine(i) {
-  stopTranslation()
   follow.value = false
-  edit.value = i
-  change.value = cues.value[i].text
-  correction.value = translated.value[i] || ''
+  edit.value = cues.value[i]
+  change.value = edit.value.text
+  correction.value = translation(edit.value)
 }
-function applyEdit(i) {
-  if (!change.value.trim()) return
-  if (change.value.trim() !== cues.value[i].text && correction.value === (translated.value[i] || ''))
-    correction.value = ''
-  cues.value[i].text = change.value.trim()
-  if (correction.value.trim()) translated.value[i] = correction.value.trim()
-  else delete translated.value[i]
-  edit.value = -1
-  notice.value = 'ویرایش شد. برای نگهداری، متن را ذخیره کنید.'
+function applyEdit() {
+  const cue = edit.value,
+    text = change.value.trim(),
+    translated = correction.value.trim()
+  if (!text) return
+  const changed = text !== cue.text,
+    corrected = translated !== translation(cue)
+  cue.text = text
+  // A corrected line is translated again, unless its translation was corrected by hand.
+  if (changed) delete cue.tr
+  if (translated && (corrected || !changed)) {
+    setTranslation(cue, translated, true)
+    if (corrected) cue.tr[target.value].hand = true
+  }
+  dirty = true
+  edit.value = null
+  translateNext()
 }
-async function translate(single = false) {
-  if (!cues.value.length || translating.value) return
+function translationFailed(mine) {
+  if (mine !== translationJob) return
+  const local = engine.value === 'local'
   stopTranslation()
-  const mine = translationJob
-  translating.value = true
-  translationIssue.value = ''
-  const src = source.value,
-    dst = target.value
-  const pending = new Set(
-    cues.value.map((_, i) => i).filter((i) => (single ? i === selected.value : !translated.value[i])),
-  )
-  const live = !single && stage.value === 'speech' && !!asr && streaming.value
-  let queued = cues.value.length
-  // Wait only when translating a growing transcript. A single-line request always completes immediately.
-  async function more() {
-    while (live && stage.value && !pending.size && mine === translationJob && queued === cues.value.length)
-      await new Promise((resolve) => setTimeout(resolve, 180))
-    while (live && mine === translationJob && queued < cues.value.length) pending.add(queued++)
-    return pending.size > 0 && mine === translationJob
-  }
-  const next = () => {
-    const i = pending.has(active.value) ? active.value : pending.values().next().value
-    pending.delete(i)
-    return i
-  }
-  const fail = () => {
-    if (mine !== translationJob) return
-    translationIssue.value =
-      mode.value === 'chrome'
-        ? 'این جفت زبان در مرورگر آماده نیست. ترجمهٔ محلی یا پیوند Google Translate را امتحان کنید.'
-        : 'مدل ترجمه بارگیری یا اجرا نشد. حافظه و اینترنت دستگاه را بررسی کنید.'
-    stopTranslation()
-  }
-  if (!pending.size && !live) {
-    stopTranslation()
+  // Chrome's own translator stands in where the local model cannot run and it is ready to use.
+  if (local && chromeStatus.value === 'available') {
+    mode.value = 'chrome'
     return
   }
+  paused.value = true
+  translationIssue.value = local
+    ? 'مدل ترجمه بارگیری یا اجرا نشد. حافظه و اینترنت دستگاه را بررسی کنید.'
+    : 'این جفت زبان در مرورگر آماده نیست. ترجمهٔ محلی یا پیوند Google Translate را امتحان کنید.'
+}
+// Takes one job at a time, so a jump of the listener changes what comes next.
+async function translateNext() {
+  if (disposed || !settings.on || paused.value || !wanted.value || auto.value !== 'on') return
+  if (working) return
+  const local = engine.value === 'local'
+  if (!local && !['available', 'downloadable', 'downloading'].includes(chromeStatus.value)) return
+  const next = nextJob(toRaw(cues.value), {
+    time: props.position - offset.value,
+    target: target.value,
+    closed: (cue) => cue !== live?.last,
+    single: !local,
+  })
+  if (!next) {
+    // The model leaves memory once nothing more can come.
+    if (translating.value && !stage.value) {
+      stopTranslation()
+      save()
+    }
+    return
+  }
+  const mine = translationJob
+  translating.value = true
+  working = next
+  const done = (texts) => {
+    working = null
+    next.lines.forEach((cue, i) => {
+      const line = reactive(cue)
+      if (!line.tr?.[target.value]?.hand) setTranslation(line, texts[i], next.final)
+    })
+    translateNext()
+  }
   try {
-    if (mode.value === 'chrome') {
-      abort = new AbortController()
-      const { signal } = abort
-      const instance = await globalThis.Translator.create({
-        sourceLanguage: src,
-        targetLanguage: dst,
-        signal,
-      })
-      if (mine !== translationJob) {
-        instance.destroy()
-        return
-      }
-      translator = instance
-      while (await more()) {
-        if (mine !== translationJob) return
-        const i = next()
-        const result = await chromeTranslate(instance, cues.value[i].text, signal)
-        if (mine === translationJob) translated.value[i] = result
-      }
-      if (mine === translationJob) stopTranslation()
-      availability()
-    } else {
-      mt = new Worker(new URL('../workers/translate.js', import.meta.url), { type: 'module' })
-      mt.onerror = fail
-      mt.onmessage = async ({ data }) => {
-        if (mine !== translationJob || disposed) return
-        if (data.error) return fail()
-        if (data.loaded) {
-          modelMB.value = Math.round(data.loaded / 1048576)
-          return
-        }
-        if (data.result) translated.value[data.index] = data.result
-        if (data.ready || data.result) {
-          const proceed = await more()
-          if (mine !== translationJob) return
-          if (!proceed) {
-            stopTranslation()
-            return
+    const lines = next.lines.map((c) => c.text)
+    if (local) {
+      if (!mt) {
+        mt = new Worker(new URL('../workers/translate.js', import.meta.url), { type: 'module' })
+        const code = target.value
+        ready = new Promise((resolve, reject) => {
+          mt.onerror = reject
+          mt.onmessage = ({ data }) => {
+            if (data.error) reject()
+            else if (data.loaded) modelMB.value = Math.round(data.loaded / 1048576)
+            else if (data.ready) resolve()
           }
-          const index = next()
-          mt.postMessage({ index, text: cues.value[index].text })
-        }
+        })
+        mt.postMessage({
+          init: true,
+          source: mtCode(source.value),
+          target: mtCode(code),
+          control: mtControl(code),
+        })
       }
-      mt.postMessage({ init: true, source: mtCode(src), target: mtCode(dst), control: mtControl(dst) })
+      await ready
+      if (mine !== translationJob) return
+      modelMB.value = 0
+      const result = await new Promise((resolve, reject) => {
+        mt.onerror = reject
+        mt.onmessage = ({ data }) => (data.error ? reject() : resolve(data.result))
+        mt.postMessage({ lines, final: next.final })
+      })
+      if (mine === translationJob) done(result)
+    } else {
+      if (!translator) {
+        abort = new AbortController()
+        const instance = await globalThis.Translator.create({
+          sourceLanguage: source.value,
+          targetLanguage: target.value,
+          signal: abort.signal,
+        })
+        if (mine !== translationJob) return instance.destroy()
+        translator = instance
+      }
+      const text = await chromeTranslate(translator, lines[0], abort.signal)
+      if (mine === translationJob) done([text])
     }
   } catch {
-    fail()
+    if (mine === translationJob) {
+      working = null
+      translationFailed(mine)
+    }
   }
 }
+function pauseTranslation() {
+  paused.value = !paused.value
+  translationIssue.value = ''
+  if (paused.value) stopTranslation()
+  else translateNext()
+}
 onBeforeUnmount(() => {
-  disposed = true
   stopSpeech()
+  save()
   stopTranslation()
+  disposed = true
+  clearInterval(timer)
+  removeEventListener('pagehide', save)
 })
 </script>
 <template>
+  <button v-if="!open && auto === 'held' && playing && settings.on" class="subtitle-live" @click="release">
+    <bdi>مرورگرتان روی صرفه‌جویی داده است. برای شروع زیرنویس و ترجمه بزنید (بار اول حدود ۸۵ مگابایت).</bdi>
+  </button>
   <button
-    v-if="overlay && !open && line"
+    v-else-if="shown && !open && line"
     class="subtitle-live"
     @click="open = true"
     aria-label="باز کردن متن هم‌زمان"
   >
-    <bdi dir="auto">{{ line.text }}</bdi
-    ><bdi v-if="translated[active]" dir="auto">{{ translated[active] }}</bdi>
+    <bdi dir="auto">{{ line.text }}</bdi><bdi v-if="translation(line)" dir="auto">{{
+      translation(line)
+    }}</bdi>
+  </button>
+  <button
+    v-else-if="shown && !open && playing && stage && !cues.length"
+    class="subtitle-live"
+    @click="open = true"
+  >
+    <bdi>{{ stage === 'speech' ? 'زیرنویس تا چند لحظهٔ دیگر می‌آید…' : 'در حال آماده کردن زیرنویس…' }}</bdi>
   </button>
   <dialog
     ref="dialog"
@@ -499,32 +656,36 @@ onBeforeUnmount(() => {
       <button class="icon" @click="open = false" aria-label="بستن"><X /></button>
     </div>
     <div class="sub-body">
-      <div class="sub-bar" v-if="cues.length">
-        <button @click="advanced = !advanced">
-          <FileUp />{{ advanced ? 'بستن تنظیمات' : 'منبع و ترجمه' }}
+      <div class="sub-bar">
+        <button :aria-pressed="shown" @click="toggleCaptions">
+          <Captions />{{ shown ? 'زیرنویس روشن' : 'زیرنویس خاموش' }}
         </button>
-        <button :aria-pressed="overlay" @click="overlay = !overlay">
-          <Captions />{{ overlay ? 'زیرنویس روشن' : 'زیرنویس خاموش' }}
-        </button>
-        <button @click="save">ذخیره روی دستگاه</button>
-        <button @click="download"><Download />دریافت</button>
-        <div class="sort">
-          <select aria-label="قالب فایل" v-model="format">
-            <option value="srt">SRT</option>
-            <option value="vtt">VTT</option>
-            <option value="txt">TXT</option>
-          </select>
-        </div>
+        <template v-if="cues.length">
+          <button @click="advanced = !advanced">
+            <FileUp />{{ advanced ? 'بستن تنظیمات' : 'منبع و ترجمه' }}
+          </button>
+          <button @click="download"><Download />دریافت</button>
+          <div class="sort">
+            <select aria-label="قالب فایل" v-model="format">
+              <option value="srt">SRT</option>
+              <option value="vtt">VTT</option>
+              <option value="txt">TXT</option>
+            </select>
+          </div>
+        </template>
       </div>
       <div v-if="!cues.length || advanced" class="sub-settings">
-        <div v-if="saved" class="sub-bar">
-          <button @click="restore">باز کردن متن ذخیره‌شده</button
-          ><button @click="remove">حذف نسخهٔ ذخیره‌شده</button>
+        <p>
+          زیرنویس و ترجمه هنگام پخش خودکار ساخته می‌شود و روی همین دستگاه می‌ماند، پس هر قسمت یک بار پردازش
+          می‌شود.
+        </p>
+        <div v-if="kept" class="sub-bar">
+          <button @click="remove">پاک کردن متن این قسمت از دستگاه</button>
         </div>
         <label class="sub-field"
           >زبان گفتار
           <div class="sort">
-            <select v-model="source" :disabled="!!stage || translating" aria-label="زبان گفتار">
+            <select v-model="source" aria-label="زبان گفتار">
               <option v-for="code in audioLanguages" :key="code" :value="code">
                 {{ languageName(code, true) }}{{ packs[code] ? '' : ' · فقط متن' }}
               </option>
@@ -532,26 +693,21 @@ onBeforeUnmount(() => {
           </div>
         </label>
         <label class="sub-check"
-          ><input type="checkbox" v-model="enhanced" :disabled="!!stage" />دقت بیشتر و اصلاح نگارشی</label
+          ><input type="checkbox" v-model="settings.enhanced" :disabled="!!stage" />دقت بیشتر و اصلاح
+          نگارشی</label
         >
         <p v-if="canRecognize">
           TinyASR برای {{ fa(Object.keys(packs).length) }} زبان روی همین دستگاه اجرا می‌شود. برای بار اول حدود
-          ۳۵ تا ۴۳ مگابایت مدل دریافت می‌شود. صدای فایل محلی شما ارسال نمی‌شود.
+          ۳۵ تا ۴۳ مگابایت مدل دریافت می‌شود و صدای هر قسمت یک بار هم برای ساخت متن خوانده می‌شود. صدای فایل
+          محلی شما ارسال نمی‌شود.
         </p>
         <p v-else>برای این زبان مدل TinyASR نداریم. زبان گفتار را تغییر دهید یا زیرنویس را وارد کنید.</p>
         <div class="sub-bar">
-          <button
-            class="primary"
-            v-if="canRecognize"
-            :disabled="!!stage || translating"
-            @click="startSpeech()"
-          >
-            <Captions />ساخت متن این قسمت
+          <button class="primary" v-if="canRecognize" :disabled="!!stage" @click="startSpeech()">
+            <Captions />{{ cues.length ? 'ساخت دوبارهٔ متن از ابتدا' : 'ساخت متن این قسمت' }}
           </button>
-          <button v-if="canRecognize" :disabled="!!stage || translating" @click="audioFile.click()">
-            فایل صوتی من
-          </button>
-          <button :disabled="!!stage || translating" @click="textFile.click()">ورود SRT یا VTT</button>
+          <button v-if="canRecognize" :disabled="!!stage" @click="audioFile.click()">فایل صوتی من</button>
+          <button :disabled="!!stage" @click="textFile.click()">ورود SRT یا VTT</button>
         </div>
         <input
           type="file"
@@ -573,74 +729,58 @@ onBeforeUnmount(() => {
         >
         <label class="sub-field" v-if="cues.length"
           >تنظیم زمان زیرنویس به ثانیه
-          <input
-            type="number"
-            v-model.number="offset"
-            min="-3600"
-            max="3600"
-            step=".5"
-            @change="offset = Math.max(-3600, Math.min(3600, Number(offset) || 0))"
-          />
+          <input type="number" v-model.number="offset" min="-3600" max="3600" step=".5" @change="setOffset" />
         </label>
       </div>
       <div v-if="stage" class="sub-progress" role="status">
         <LoaderCircle class="spin" /> {{ stageMessage }} {{ progress ? fa(progress) + '٪' : ''
-        }}<button @click="stopSpeech">توقف</button>
+        }}<button @click="toggleCaptions">توقف</button>
       </div>
       <p v-if="issue" role="alert" class="sub-error">{{ issue }}</p>
       <p v-if="notice" class="muted" role="status">{{ notice }}</p>
       <template v-if="cues.length">
-        <div class="sub-translate" v-if="!stage || streaming">
+        <div class="sub-translate">
           <div class="sub-bar">
             <Languages />
             <div class="sort">
-              <select v-model="target" aria-label="ترجمه به" :disabled="translating">
+              <select v-model="target" aria-label="ترجمه به">
+                <option :value="source">بدون ترجمه</option>
                 <option v-for="code in allTargets" :value="code" :key="code">
                   {{ languageName(code, true) }}
                 </option>
               </select>
             </div>
             <div class="sort">
-              <select v-model="mode" aria-label="موتور ترجمه" :disabled="translating">
-                <option value="chrome">Google Chrome</option>
+              <select v-model="mode" aria-label="موتور ترجمه" @change="settings.mode = mode">
                 <option value="local">مدل محلی TinyTranslate</option>
+                <option value="chrome">Google Chrome</option>
               </select>
             </div>
           </div>
-          <small v-if="mode === 'chrome'">{{
-            chromeStatus === 'unavailable'
-              ? 'ترجمهٔ داخلی Chrome برای این دستگاه یا زبان‌ها فعال نیست. از مدل محلی یا لینک گوگل استفاده کنید.'
-              : chromeStatus === 'available'
-                ? 'ترجمهٔ داخلی گوگل روی این دستگاه آماده است.'
-                : 'Chrome ممکن است بستهٔ زبان را دانلود کند.'
-          }}</small>
-          <small v-else>{{
-            canLocal
-              ? 'مدل اختیاری ۸۲ زبان دارد. بار اول حدود ۴۵ مگابایت و برای هر زبان تازه حدود ۱۰ مگابایت دریافت می‌شود. متن روی دستگاه ترجمه می‌شود.'
-              : 'این دو زبان در مدل محلی پشتیبانی نمی‌شوند.'
-          }}</small>
-          <div class="sub-bar">
-            <template v-if="!translating">
-              <button
-                class="primary"
-                :disabled="mode === 'chrome' ? ['unavailable', 'checking'].includes(chromeStatus) : !canLocal"
-                @click="translate(false)"
-              >
-                {{ stage === 'speech' ? 'ترجمه هم‌زمان با ساخت متن' : 'ترجمهٔ متن' }}
-              </button>
-              <button
-                :disabled="mode === 'chrome' ? ['unavailable', 'checking'].includes(chromeStatus) : !canLocal"
-                @click="translate(true)"
-              >
-                فقط این سطر
-              </button>
-            </template>
-            <template v-else
-              ><LoaderCircle class="spin" />{{ modelMB ? fa(modelMB) + ' مگابایت · ' : ''
-              }}{{ fa(Object.keys(translated).length) }} از {{ fa(cues.length)
-              }}<button @click="stopTranslation">توقف ترجمه</button></template
+          <template v-if="wanted">
+            <small v-if="engine === 'local'"
+              >TinyTranslate ۸۲ زبان دارد و متن را روی همین دستگاه ترجمه می‌کند. بار اول حدود ۴۵ مگابایت و
+              برای هر زبان تازه حدود ۱۰ مگابایت دریافت می‌شود. ترجمهٔ هر سطر پس از رسیدن سطرهای بعدی اصلاح
+              می‌شود.</small
             >
-          </div>
+            <small v-else>{{
+              (mode === 'local' ? 'TinyTranslate این دو زبان را ندارد. ' : '') +
+              (chromeStatus === 'unavailable'
+                ? 'ترجمهٔ داخلی Chrome برای این دستگاه یا زبان‌ها فعال نیست. از لینک گوگل استفاده کنید.'
+                : chromeStatus === 'available'
+                  ? 'ترجمهٔ داخلی گوگل روی این دستگاه آماده است.'
+                  : 'Chrome ممکن است بستهٔ زبان را دانلود کند.')
+            }}</small>
+            <div class="sub-bar">
+              <LoaderCircle v-if="translating" class="spin" />{{ modelMB ? fa(modelMB) + ' مگابایت · ' : ''
+              }}{{ fa(translatedCount) }} از {{ fa(cues.length) }} سطر ترجمه شده<button
+                v-if="translating || paused"
+                @click="pauseTranslation"
+              >
+                {{ paused ? 'ادامهٔ ترجمه' : 'توقف ترجمه' }}
+              </button>
+            </div>
+          </template>
           <a :href="googleLink(cues[selected].text, source, target)" target="_blank" rel="noopener noreferrer"
             >باز کردن سطر انتخابی در Google Translate</a
           >
@@ -673,10 +813,10 @@ onBeforeUnmount(() => {
               active === i,
               cues[i],
               cues[i].text,
-              translated[i],
-              edit === i,
-              edit === i ? change : null,
-              edit === i ? correction : null,
+              translation(cues[i]),
+              edit === cues[i],
+              edit === cues[i] ? change : null,
+              edit === cues[i] ? correction : null,
               offset,
             ]"
             :aria-current="active === i"
@@ -684,7 +824,7 @@ onBeforeUnmount(() => {
             <button class="sub-time" dir="ltr" @click="emit('seek', Math.max(0, cues[i].start + offset))">
               {{ timeLabel(cues[i].start + offset) }}
             </button>
-            <div v-if="edit === i" class="sub-edit">
+            <div v-if="edit === cues[i]" class="sub-edit">
               <textarea v-model="change" dir="auto" aria-label="ویرایش گفتار" maxlength="900" />
               <textarea
                 v-model="correction"
@@ -694,14 +834,14 @@ onBeforeUnmount(() => {
                 maxlength="1000"
               />
               <div class="sub-bar">
-                <button @click="applyEdit(i)"><Check />ثبت</button
+                <button @click="applyEdit"><Check />ثبت</button
                 ><button @click="change = polish(cues[i].raw, source)">اصلاح متن</button
-                ><button @click="edit = -1">انصراف</button>
+                ><button @click="edit = null">انصراف</button>
               </div>
             </div>
             <button v-else class="sub-line" @click="emit('seek', Math.max(0, cues[i].start + offset))">
-              <bdi dir="auto">{{ cues[i].text }}</bdi><bdi v-if="translated[i]" dir="auto">{{
-                translated[i]
+              <bdi dir="auto">{{ cues[i].text }}</bdi><bdi v-if="translation(cues[i])" dir="auto">{{
+                translation(cues[i])
               }}</bdi>
             </button>
             <button class="icon" @click="editLine(i)" aria-label="ویرایش متن و ترجمه"><Pencil /></button>

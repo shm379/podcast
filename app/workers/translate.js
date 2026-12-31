@@ -1,4 +1,6 @@
-// Only loaded after explicit user selection. No transcript leaves this Worker.
+import { joinLines, splitLines } from '../../shared/captions.mjs'
+
+// No transcript leaves this Worker.
 // TinyTranslate (Apache-2.0) at one pinned commit: a 0.6 MB WebAssembly engine, a shared core
 // and small packs per language. The engine is checked against its SHA-256 before it runs.
 const commit = '7a5531ca12c0712394664dd7dc9f94d888c9a6c5'
@@ -24,10 +26,11 @@ async function storage() {
 async function file(cache, path, gzip = true) {
   const url = base + path
   const stored = await cache?.match(url)
-  const response = stored || (await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' }))
+  const response =
+    stored || (await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer', priority: 'low' }))
   if (!response.ok) throw Error(path)
   const parts = []
-  for (const reader = response.body.getReader(); ; ) {
+  for (const reader = response.body.getReader(); ;) {
     const { done, value } = await reader.read()
     if (done) break
     parts.push(value)
@@ -66,9 +69,9 @@ function load(make, ...packs) {
   if (!result) throw Error('model')
   return result
 }
-function translate(text) {
+function translate(text, html, beam) {
   const [at, size] = put(new TextEncoder().encode(text))
-  const out = x.tinytranslate_translate(translator, at, size, 0, 0, control, 0)
+  const out = x.tinytranslate_translate(translator, at, size, html, beam, control, 0)
   x.tinytranslate_dealloc(at, size)
   if (!out) throw Error('translation')
   const memory = new Uint8Array(x.memory.buffer)
@@ -92,9 +95,11 @@ self.onmessage = async ({ data }) => {
       self.postMessage({ ready: true })
       return
     }
-    const result = translate(data.text)
-    if (!result) throw Error('empty translation')
-    self.postMessage({ index: data.index, result })
+    // A line shown for a few seconds until its group is complete gets the fastest search. Two
+    // beams give nearly the wording of four in a bit over half the time.
+    const { lines, final } = data
+    const output = translate(joinLines(lines), lines.length > 1 ? 1 : 0, final ? 2 : 1)
+    self.postMessage({ result: lines.length > 1 ? splitLines(output, lines) : [output] })
   } catch {
     self.postMessage({ error: true })
   }
