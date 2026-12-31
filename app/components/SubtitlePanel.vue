@@ -27,6 +27,7 @@ import {
   subtitleText,
   timeLabel,
 } from '../../shared/subtitles.mjs'
+import { viewRows, windowKind } from '../../shared/caption-view.mjs'
 
 const props = defineProps({
   track: { type: Object, required: true },
@@ -90,6 +91,11 @@ const canRecognize = computed(() => Object.hasOwn(packs, source.value))
 const canLocal = computed(() => [source.value, target.value].every((x) => mtCodes.includes(mtCode(x))))
 const active = computed(() => currentCue(cues.value, props.position - offset.value))
 const line = computed(() => cues.value[active.value])
+const { mode: view, auto: autoWindow } = useCaptionView()
+const lineTranslation = computed(() => translated.value[active.value])
+const overlayRows = computed(() => viewRows(view.value, line.value?.text, lineTranslation.value))
+const canAuto = windowKind(globalThis.window) === 'document' && !!globalThis.navigator?.mediaSession
+defineExpose({ line, lineTranslation })
 const selected = computed(() => {
   if (active.value >= 0) return active.value
   const next = cues.value.findIndex((c) => c.start >= props.position - offset.value)
@@ -480,8 +486,7 @@ onBeforeUnmount(() => {
     @click="open = true"
     aria-label="باز کردن متن هم‌زمان"
   >
-    <bdi dir="auto">{{ line.text }}</bdi
-    ><bdi v-if="translated[active]" dir="auto">{{ translated[active] }}</bdi>
+    <bdi v-for="(row, i) in overlayRows" :key="i" dir="auto">{{ row.text }}</bdi>
   </button>
   <dialog
     ref="dialog"
@@ -515,6 +520,12 @@ onBeforeUnmount(() => {
             <option value="txt">TXT</option>
           </select>
         </div>
+      </div>
+      <div class="sub-bar">
+        <CaptionViewPicker />
+        <label v-if="canAuto" class="sub-check"
+          ><input type="checkbox" v-model="autoWindow" />با رفتن به تب دیگر پنجرهٔ شناور باز شود</label
+        >
       </div>
       <div v-if="!cues.length || advanced" class="sub-settings">
         <div v-if="saved" class="sub-bar">
