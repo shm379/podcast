@@ -5,7 +5,7 @@ import { directory } from '../../lib/directory.mjs'
 import { makeApi } from '../../lib/api.mjs'
 import { duration, parseFeed, fetchEpisodes } from '../../lib/feed.mjs'
 import { orderEpisodes } from '../../shared/episodes.mjs'
-import { reply, webhookSecret } from '../../lib/bot.mjs'
+import { botLanguages, gateText, ownPhone, reply, userLanguage, webhookSecret } from '../../lib/bot.mjs'
 import { featured, genres, lists, normalize } from '../../shared/lists.mjs'
 
 const load = (name) =>
@@ -235,4 +235,174 @@ test('global filters combine with topic, chart rank and text, without duplicatin
     .reply_markup.inline_keyboard.flat()
     .map((key) => new URL(key.web_app.url).searchParams.get('open'))
   for (const path of ['world', 'world/en', 'world/ar', 'list/worldwide']) assert.ok(paths.includes(path))
+})
+test('with a user store the bot asks for the sender’s own number before anything else', async () => {
+  const saved = new Map()
+  const env = {
+    TELEGRAM_BOT_TOKEN: 'test-only',
+    NABUCAST_USERS: { get: async (id) => saved.get(id), put: async (id, phone) => void saved.set(id, phone) },
+  }
+  const secret = await webhookSecret(env.TELEGRAM_BOT_TOKEN)
+  const send = async (message) =>
+    (
+      await api(
+        new Request(host + '/api/telegram', {
+          method: 'POST',
+          headers: { 'X-Telegram-Bot-Api-Secret-Token': secret },
+          body: JSON.stringify({ message }),
+        }),
+        env,
+      )
+    ).json()
+  const base = { ...update('/start').message, from: { id: 123 } }
+  const contact = (user_id, phone_number) => ({ ...base, text: undefined, contact: { user_id, phone_number } })
+  for (const text of ['/start', '/world', 'رادیو راه']) {
+    const asked = await send({ ...base, text })
+    assert.equal(asked.reply_markup.keyboard[0][0].request_contact, true)
+    assert.equal(asked.reply_markup.inline_keyboard, undefined)
+  }
+  // Someone else's card, a card with no account, and a malformed number do not verify.
+  for (const card of [contact(999, '989120000000'), contact(undefined, '989120000000'), contact(base.from.id, 'x')])
+    assert.ok((await send(card)).reply_markup.keyboard)
+  assert.equal(saved.size, 0)
+  // The language can be chosen before the number is confirmed, and the request follows it.
+  assert.equal((await send({ ...base, text: '/language' })).reply_markup.keyboard.flat().length, 8)
+  const turkish = await send({ ...base, text: 'Türkçe' })
+  assert.match(turkish.text, /numaranı doğrula/)
+  assert.equal(turkish.reply_markup.keyboard[0][0].request_contact, true)
+  await send({ ...base, text: 'فارسی' })
+  const welcome = await send(contact(base.from.id, '989120000000'))
+  assert.ok(welcome.reply_markup.inline_keyboard.length)
+  assert.deepEqual([...saved], [[String(base.from.id), '{"lang":"fa","phone":"+989120000000"}']])
+  // The language keyboard changes the answers and is remembered with the number.
+  const picker = await send({ ...base, text: '/language' })
+  assert.deepEqual(picker.reply_markup.keyboard.flat().map((k) => k.text).slice(0, 2), ['فارسی', 'English'])
+  const english = await send({ ...base, text: 'English' })
+  assert.match(english.text, /now speaks English[\s\S]*Welcome to NabuCast/)
+  assert.equal(JSON.parse(saved.get(String(base.from.id))).lang, 'en')
+  assert.equal((await send({ ...base, text: '/world' })).text, 'Which language shall we start with?')
+  assert.ok((await send({ ...base, text: '/world' })).reply_markup.inline_keyboard)
+  assert.equal(ownPhone({ message: { ...contact(base.from.id, '+989120000000'), chat: { id: -5, type: 'group' } } }), null)
+})
+test('the bot speaks the Telegram language of each user and falls back to English', () => {
+  const from = (language_code, text = '/start') => ({
+    message: { text, from: { id: 5, language_code }, chat: { id: 5, type: 'private' } },
+  })
+  assert.equal(botLanguages.length, 8)
+  assert.deepEqual(
+    ['fa', 'en-US', 'ar', 'tr', 'es-419', 'fr', 'de', 'ru', 'ja', undefined].map((c) => userLanguage(from(c))),
+    ['fa', 'en', 'ar', 'tr', 'es', 'fr', 'de', 'ru', 'en', 'fa'],
+  )
+  assert.equal(userLanguage(from('ru'), 'tr'), 'tr')
+  const seen = new Set()
+  for (const code of botLanguages)
+    for (const cmd of ['/start', '/world', '/genres', '/lists', '/random', '/language', '/search', 'the daily', 'zzzzqq']) {
+      const out = reply(from(code, cmd), db, host)
+      assert.ok(out.text.length > 5 && !out.text.includes('undefined'), code + ' ' + cmd)
+      const keys = (out.reply_markup.inline_keyboard || out.reply_markup.keyboard).flat()
+      assert.ok(keys.length && keys.every((k) => k.text && !k.text.includes('undefined')), code + ' ' + cmd)
+      if (cmd === '/start') seen.add(out.text)
+    }
+  assert.equal(seen.size, 8)
+  const german = reply(from('de', '/genres'), db, host).reply_markup.inline_keyboard.flat()
+  assert.equal(german.length, 22)
+  assert.equal(german[1].text, 'Geschichte')
+  const hit = reply(from('en', 'the daily'), db, host)
+  assert.match(hit.text, /results for “the daily”[\s\S]*🎙 The Daily\n👤 The New York Times\n🏷 News & politics\n🎧 1,000 episodes/)
+  assert.equal(new URL(reply(from('es'), db, host).reply_markup.inline_keyboard[0][0].web_app.url).searchParams.get('open'), 'world/es')
+})
+test('the bot asks for the channel first, then the number, and /delete starts over', async () => {
+  const saved = new Map(),
+    calls = []
+  let status = 'left',
+    broken = null
+  // Stands in for api.telegram.org.
+  const telegram = async (url, { body }) => {
+    const method = url.split('/').at(-1),
+      args = JSON.parse(body)
+    calls.push([method, args])
+    if (method !== 'getChatMember') return Response.json({ ok: true, result: true })
+    return Response.json(broken ? { ok: false, description: broken } : { ok: true, result: { status } })
+  }
+  const gated = makeApi(load, telegram)
+  const env = {
+    TELEGRAM_BOT_TOKEN: 'test-only',
+    NABUCAST_CHANNEL: '@example_channel',
+    NABUCAST_USERS: {
+      get: async (id) => saved.get(id),
+      put: async (id, value) => void saved.set(id, value),
+      delete: async (id) => void saved.delete(id),
+    },
+  }
+  const secret = await webhookSecret(env.TELEGRAM_BOT_TOKEN)
+  const post = async (update) => {
+    calls.length = 0
+    const r = await gated(
+      new Request(host + '/api/telegram', {
+        method: 'POST',
+        headers: { 'X-Telegram-Bot-Api-Secret-Token': secret },
+        body: JSON.stringify(update),
+      }),
+      env,
+    )
+    const body = await r.text()
+    return body === 'OK' ? null : JSON.parse(body)
+  }
+  const chat = { id: 77, type: 'private' },
+    from = { id: 77, language_code: 'fa' }
+  const say = (text, more) => post({ message: { chat, from, text, ...more } })
+  const press = () => post({ callback_query: { id: 'q', from, data: 'joined', message: { message_id: 9, chat } } })
+  const called = (method) => calls.find(([name]) => name === method)?.[1]
+
+  for (const text of ['/start', '/world', 'رادیو راه']) {
+    const [[join], [done]] = (await say(text)).reply_markup.inline_keyboard
+    assert.equal(join.url, 'https://t.me/example_channel')
+    assert.equal(done.callback_data, 'joined')
+  }
+  // The language and the privacy note are reachable before joining.
+  assert.equal((await say('/language')).reply_markup.keyboard.flat().length, 8)
+  assert.match((await say('/privacy')).text, /\/delete/)
+  // Pressing the button without joining only shows an alert.
+  assert.equal(await press(), null)
+  assert.equal(called('answerCallbackQuery').show_alert, true)
+  assert.equal(called('deleteMessage'), undefined)
+
+  status = 'member'
+  const asked = await press()
+  assert.equal(asked.reply_markup.keyboard[0][0].request_contact, true)
+  assert.match(asked.text, /قدم ۲ از ۲[\s\S]*فقط برای شناسایی/)
+  assert.equal(called('answerCallbackQuery').show_alert, false)
+  assert.equal(called('deleteMessage').message_id, 9)
+  assert.equal(called('setChatMenuButton'), undefined)
+
+  const welcome = await say(undefined, { contact: { user_id: 77, phone_number: '96890000000' } })
+  assert.ok(welcome.reply_markup.inline_keyboard[0][0].web_app)
+  assert.equal(called('setChatMenuButton').menu_button.type, 'web_app')
+  assert.equal(called('getChatMember'), undefined) // a recent yes is remembered
+  assert.ok((await say('/world')).reply_markup.inline_keyboard[0][0].web_app)
+
+  const gone = await say('/delete')
+  assert.equal(gone.reply_markup.remove_keyboard, true)
+  assert.equal(saved.size, 0)
+  assert.equal(called('setChatMenuButton').menu_button.type, 'commands')
+  assert.equal((await say('/start')).reply_markup.keyboard[0][0].request_contact, true)
+
+  // Somebody who leaves is stopped again; a bot without its admin right locks nobody out.
+  status = 'left'
+  assert.equal(await press(), null)
+  assert.ok((await say('/start')).reply_markup.inline_keyboard[1][0].callback_data)
+  broken = 'Bad Request: member list is inaccessible'
+  assert.equal((await say('/start')).reply_markup.keyboard[0][0].request_contact, true)
+  broken = 'Bad Request: user not found'
+  assert.ok((await say('/start')).reply_markup.inline_keyboard[1][0].callback_data)
+  assert.equal(await post({ message: { chat: { id: -1, type: 'group' }, from, text: '/start' } }), null)
+})
+test('the steps before the menu exist in all eight languages', () => {
+  for (const code of botLanguages) {
+    const from = { message: { text: '/start', from: { id: 5, language_code: code }, chat: { id: 5, type: 'private' } } }
+    const text = gateText(from)
+    for (const key of ['join', 'joinButton', 'joinedButton', 'notJoined', 'thanks', 'number', 'why', 'privacy', 'erased'])
+      assert.ok(text[key]?.length > 5, code + ' ' + key)
+    assert.ok(text.notJoined.length <= 200) // the limit of an alert
+  }
 })

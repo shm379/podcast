@@ -26,7 +26,13 @@ The default port is 3000. Set PORT for the Node server. Deploy dist/server/index
 
 Set TELEGRAM_BOT_TOKEN in the server secret store and PUBLIC_APP_URL to the public HTTPS origin without a trailing slash. Never prefix the secret with NUXT_PUBLIC or commit credentials. Configure the bot once using npm run bot:setup from an environment with the same secret. This sets commands, the chat menu and the secret-checked webhook at /api/telegram. Use npm run bot:poll only on a development bot with no active webhook. Rotate the token in BotFather if exposed, update the secret and repeat setup.
 
-Commands include /start, /world, /genres, /lists, /random and /search followed by text. Plain text searches work in private chats. Links use a query parameter so Telegram can supply its own launch fragment. The app neither stores Telegram profile data nor accepts the launch fragment as proof of identity.
+The bot answers in Persian, English, Arabic, Turkish, Spanish, French, German or Russian. It starts in the user's Telegram language and /language changes it. Commands include /start, /world, /genres, /lists, /random, /language and /search followed by text. Plain text searches work in private chats. Links use a query parameter so Telegram can supply its own launch fragment. The app does not accept the launch fragment as proof of identity.
+
+Phone verification is on when the webhook host has a user store. Bind a key-value store as NABUCAST_USERS on a Worker, or set NABUCAST_USERS_FILE to a writable private path for the Node server. The bot then answers every private message with a share-contact button until the sender shares the number of their own Telegram account, and keeps the Telegram ID with that number. Without a store the bot answers as before. The Mini App itself stays open to anyone with the link.
+
+Set NABUCAST_USERS_KEY to 32 random bytes in base64 (`openssl rand -base64 32`) to encrypt that file, and keep the key somewhere else than the file. /privacy tells a user what is kept and /delete erases it. If the number is ever to be used for anything else, such as news or offers, change the `why` and `privacy` texts in `lib/bot.mjs` first: Telegram allows a number to be used only for what its owner agreed to.
+
+Set NABUCAST_CHANNEL (for example @mrchatgpt_ir) to ask for membership of that channel before the number. The bot must be an administrator of the channel, with no rights needed, because Telegram tells only administrators who is a member. If it cannot check, it lets users in and logs why. Run the setup again after changing either variable: it adds the “I joined” button to the webhook and takes the app button out of the default menu, so that each user gets it after both steps.
 
 ## Listening with captions
 
