@@ -1513,10 +1513,12 @@ body:has(.subtitle-dialog[open]) {
 }
 .sub-body > * + *,
 .sub-settings > * + *,
+.sub-voice > * + *,
 .sub-translate > * + * {
   margin-top: 13px;
 }
 .sub-settings small,
+.sub-voice small,
 .sub-translate small {
   display: block;
   line-height: 1.75;
@@ -1556,6 +1558,7 @@ body:has(.subtitle-dialog[open]) {
 }
 .sub-bar button:hover:not(:disabled),
 .sub-progress button,
+.sub-voice a,
 .sub-translate a,
 .sub-body input:focus {
   color: var(--accent);

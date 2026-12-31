@@ -18,6 +18,7 @@ const types = {
   '.json': 'application/json',
   '.svg': 'image/svg+xml',
   '.html': 'text/html; charset=utf-8',
+  '.wasm': 'application/wasm',
 }
 function pack(data, gzip = true) {
   const bytes = gzip ? gzipSync(data, { level: 9 }) : data

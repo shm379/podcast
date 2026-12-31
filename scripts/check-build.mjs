@@ -26,13 +26,20 @@ assert.equal((await get('/api/telegram')).status, 403)
 const home = await (await get('/api/home')).json()
 assert.ok(home.total > 22000 && home.international > 8000)
 assert.ok((await (await get('/api/search?market=us&language=en')).json()).items[0].rank)
-for (const name of ['transcribe', 'translate', 'summarize']) {
+for (const name of ['transcribe', 'translate', 'speak', 'summarize']) {
   const file = readdirSync('.output/public/_nuxt').find((f) => f.startsWith(name + '-') && f.endsWith('.js'))
   assert.ok(file)
   const response = await get('/_nuxt/' + file)
   assert.equal(response.status, 200)
   assert.match(response.headers.get('content-type'), /javascript/)
   assert.match(await response.text(), /onmessage/)
+}
+const engines = readdirSync('.output/public/_nuxt').filter((f) => f.endsWith('.wasm'))
+assert.equal(engines.length, 2)
+for (const file of engines) {
+  const response = await get('/_nuxt/' + file)
+  assert.equal(response.headers.get('content-type'), 'application/wasm')
+  assert.ok(WebAssembly.validate(await response.arrayBuffer()))
 }
 assert.ok((await (await get('/api/shows/744021?recent=1')).json()).episodes.length)
 console.log('Production bundle passed checks.')
