@@ -1,0 +1,52 @@
+name: Browser summary speed
+on:
+  push:
+    branches: ['bench/browser-summary']
+    paths:
+      [
+        'bench/summary/browser.mjs',
+        '.github/workflows/browser-summary-speed.yml',
+      ]
+permissions:
+  contents: read
+jobs:
+  speed:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {
+              os: macos-15,
+              args: 'onnx-community/Qwen3.5-0.8B-Text-ONNX q4f16 webgpu',
+            }
+          - {
+              os: macos-15,
+              args: 'onnx-community/Qwen3.5-2B-ONNX-OPT q4f16 webgpu',
+            }
+          - {
+              os: macos-15,
+              args: 'onnx-community/gemma-4-E2B-it-qat-mobile-ONNX q2f16 webgpu',
+            }
+          - {
+              os: macos-15,
+              args: 'onnx-community/gemma-3-1b-it-ONNX-GQA q4f16 webgpu',
+            }
+          - { os: macos-15, args: 'LiquidAI/LFM2.5-350M-ONNX q4f16 webgpu' }
+          - {
+              os: ubuntu-latest,
+              args: 'onnx-community/Qwen3.5-0.8B-Text-ONNX q4 wasm 1',
+            }
+          - {
+              os: ubuntu-latest,
+              args: 'onnx-community/Qwen3.5-0.8B-Text-ONNX q4 wasm 4',
+            }
+          - { os: ubuntu-latest, args: 'LiquidAI/LFM2.5-350M-ONNX q4 wasm 1' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm install --no-save --prefix /tmp/b --ignore-scripts @huggingface/transformers@4.4.0 puppeteer-core && ln -s /tmp/b/node_modules node_modules
+      - run: node bench/summary/browser.mjs ${{ matrix.args }}

@@ -2,6 +2,7 @@ name: Browser summary bench
 on:
   push:
     branches: ['bench/browser-summary']
+    paths: ['bench/summary/run.mjs', 'bench/summary/transcripts.mjs']
 permissions:
   contents: read
 jobs:
