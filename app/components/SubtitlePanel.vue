@@ -11,6 +11,7 @@ import {
   Pencil,
   LoaderCircle,
   Search,
+  Speech,
 } from 'lucide-vue-next'
 import { fa } from '../../shared/lists.mjs'
 import { asrLanguage, packs } from '../../shared/asr-languages.mjs'
@@ -36,6 +37,7 @@ const props = defineProps({
   playing: Boolean,
   position: Number,
   duration: Number,
+  speed: { type: Number, default: 1 },
 })
 const open = defineModel('open', { type: Boolean, default: false })
 const emit = defineEmits(['seek', 'toggle'])
@@ -335,7 +337,27 @@ const idleNote = computed(() => {
   if (issue.value) return issue.value
   return stage.value ? waitingNote.value : 'زیرنویس این قسمت هنوز آماده نیست'
 })
-defineExpose({ line: computed(() => (shown.value ? line.value : undefined)), lineTranslation, idleNote })
+const voice = usePersianVoice({
+  cues,
+  read: (cue) => cue.tr?.[target.value],
+  time: () => props.position - offset.value,
+  playing: () => props.playing,
+  rate: () => props.speed,
+  wanted: computed(() => shown.value && wanted.value && target.value === 'fa'),
+})
+const { on: voiceOn, name: voiceName, loading: voiceLoading, megabytes: voiceMB } = voice
+const { issue: voiceIssue, slow: voiceSlow, available: voiceAvailable } = voice
+defineExpose({
+  line: computed(() => (shown.value ? line.value : undefined)),
+  lineTranslation,
+  idleNote,
+  voice: computed(() => ({
+    available: voiceAvailable.value,
+    on: voiceOn.value,
+    loading: voiceLoading.value,
+    toggle: voice.toggle,
+  })),
+})
 function toggleCaptions() {
   settings.on = !shown.value
   auto.value = 'on'
@@ -638,6 +660,9 @@ onBeforeUnmount(() => {
   <button v-if="!open && auto === 'held' && playing && settings.on" class="subtitle-live" @click="release">
     <bdi>مرورگرتان روی صرفه‌جویی داده است. برای شروع زیرنویس و ترجمه بزنید (بار اول حدود ۸۵ مگابایت).</bdi>
   </button>
+  <button v-else-if="!open && voiceIssue" class="subtitle-live" @click="open = true">
+    <bdi>{{ voiceIssue }}</bdi>
+  </button>
   <button
     v-else-if="shown && !open && line"
     class="subtitle-live"
@@ -691,6 +716,43 @@ onBeforeUnmount(() => {
         <CaptionViewPicker />
         <label v-if="opensItself" class="sub-check"
           ><input type="checkbox" v-model="autoWindow" />با رفتن به تب دیگر پنجرهٔ شناور باز شود</label
+        >
+      </div>
+      <div v-if="voiceAvailable" class="sub-voice">
+        <div class="sub-bar">
+          <button :aria-pressed="voiceOn" @click="voice.toggle">
+            <LoaderCircle v-if="voiceLoading" class="spin" /><Speech v-else />{{
+              voiceOn ? 'صدای فارسی روشن' : 'خواندن ترجمه با صدای فارسی'
+            }}
+          </button>
+          <div class="sort">
+            <select v-model="voiceName" aria-label="گوینده">
+              <option v-for="[id, label] in voice.voices" :key="id" :value="id">{{ label }}</option>
+            </select>
+          </div>
+          <span v-if="voiceMB" role="status">{{ fa(voiceMB) }} از حدود ۳۹ مگابایت</span>
+        </div>
+        <p v-if="voiceIssue" class="sub-error" role="alert">{{ voiceIssue }}</p>
+        <p v-if="voiceSlow" class="muted" role="status">
+          ساخت صدا روی این دستگاه از پخش عقب می‌ماند، پس بعضی سطرها خوانده نمی‌شود.
+        </p>
+        <small
+          >ترجمه روی همین دستگاه خوانده می‌شود و صدای اصلی هنگام خواندن کم می‌شود. بار اول حدود ۴۰ مگابایت
+          دریافت می‌شود. صدا:
+          <a
+            href="https://huggingface.co/alitaherimotlagh/cilla-mini-fa-en"
+            target="_blank"
+            rel="noopener noreferrer"
+            >Cilla Mini</a
+          >
+          از Cilla AI، با مجوز
+          <a
+            href="https://creativecommons.org/licenses/by-nc/4.0/"
+            target="_blank"
+            rel="noopener noreferrer license"
+            >CC BY-NC 4.0</a
+          >
+          و فقط برای استفادهٔ غیرتجاری.</small
         >
       </div>
       <div v-if="!cues.length || advanced" class="sub-settings">

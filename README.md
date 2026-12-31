@@ -48,6 +48,14 @@ The listener chooses whether the line over the player shows the original, the tr
 
 Desktop Chrome and Edge also open the window when the listener moves to another tab and close it on return. The browser decides: the page must be HTTPS, the episode must be audible, and the listener must allow the site when asked. The caption panel has a switch for this.
 
+## Persian voice
+
+A listener who has captions translated into Persian can have them read aloud. `app/workers/speak.js` runs [Cilla Mini](https://huggingface.co/alitaherimotlagh/cilla-mini-fa-en) in the browser with the [phonon-tts](https://www.npmjs.com/package/phonon-tts) WebAssembly engine, so no text leaves the device. It is off until the listener turns it on. The first use downloads about 40 MB, pinned to one commit, checked by SHA-256 and kept in the browser.
+
+`shared/voice-queue.mjs` works like a live interpreter: each line starts with its original, is read up to 1.4 times faster when time is short, and is left out when it comes more than seven seconds late. The original plays quietly under the voice. iPhones ignore the volume of a page, so the original is muted there while a line is read.
+
+**Licence:** Cilla Mini is © Cilla AI under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/). It may only be used non-commercially and must be credited, as the caption panel does. Remove the voice or buy a licence from Cilla AI before adding advertising, sponsorship or paid features.
+
 ## Directory and media
 
 Data comes from the [Podcast Index public datasets](https://github.com/Podcastindex-org/web-ui/blob/master/server/data/public_datasets.json) and publisher RSS feeds. The bundled directory was generated from the 26 December 2026 snapshot. Language tags and categories are publisher-supplied, with additional topic rules and editorial adjustments. It is an index, not a guarantee of complete coverage or availability.

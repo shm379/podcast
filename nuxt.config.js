@@ -28,5 +28,7 @@ export default defineNuxtConfig({
   },
   css: ['@fontsource-variable/vazirmatn', '~/assets/main.css'],
   sourcemap: { client: false, server: false },
+  // The voice engine finds its .wasm next to its own file, which pre-bundling for development would move.
+  vite: { optimizeDeps: { exclude: ['phonon-tts'] } },
   nitro: { prerender: { routes: ['/'], crawlLinks: false } },
 })
