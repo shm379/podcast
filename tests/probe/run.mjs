@@ -27,6 +27,13 @@ const server = (secure ? (h) => https.createServer({ key: fs.readFileSync('/tmp/
     res.writeHead(m ? 206 : 200, { 'content-type': 'audio/wav', 'accept-ranges': 'bytes', 'content-length': b - a + 1, ...(m ? { 'content-range': `bytes ${a}-${b}/${wav.length}` } : {}) })
     return res.end(wav.subarray(a, b + 1))
   }
+  if (req.url === '/control') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+    return res.end(`<body style="background:#fff;font:40px sans-serif"><p>plain text</p><canvas id=c width=720 height=300></canvas><video id=v muted playsinline style="width:200px;height:90px"></video><button id=b style="font-size:40px">open</button><script>
+      const x=c.getContext('2d');let n=0;const p=()=>{x.fillStyle='#246';x.fillRect(0,0,720,300);x.fillStyle='#fff';x.font='60px sans-serif';x.fillText('frame '+n++,50,150)};p();
+      v.srcObject=c.captureStream();v.play().catch(e=>window.pe=e.name);setInterval(p,200);window.log=[];
+      b.onclick=()=>v.requestPictureInPicture().then(()=>log.push('open'),e=>log.push(e.name+': '+e.message))</script>`)
+  }
   const r = await worker.fetch(new Request(O + req.url), {})
   let body = Buffer.from(await r.arrayBuffer())
   if (req.url.startsWith('/api/shows/')) {
@@ -71,6 +78,14 @@ try {
   if (which === 'chrome-video') await wd('POST', S + '/goog/cdp/execute', { cmd: 'Page.addScriptToEvaluateOnNewDocument', params: { source: 'delete window.documentPictureInPicture' } })
   await wd('POST', S + '/timeouts', { implicit: 8000 })
   await wd('POST', S + '/window/rect', { x: 0, y: 0, width: 1200, height: 800 }).catch((e) => console.log(e.message))
+  if (which === 'safari') {
+    await go(O + '/control'); await wait(2500); await shot('control')
+    note('control video', await run('return [v.readyState,v.videoWidth,v.paused,window.pe||null]'))
+    await click('#b'); await wait(2500)
+    note('control opens', await run('return [log,!!document.pictureInPictureElement]'))
+    await shot('control-open')
+    await run('if(document.pictureInPictureElement)document.exitPictureInPicture()')
+  }
   await go(O + '/')
   if (which === 'safari') { await wait(1500); await shot('home') }
   await run(`return fetch('/api/shows/744021?recent=1').then(r=>r.json()).then(d=>{const e=d.episodes[0];
