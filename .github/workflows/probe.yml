@@ -1,0 +1,70 @@
+name: Caption window probe
+on:
+  push:
+    branches: ['ci/caption-window-probe2']
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build && node scripts/check-build.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/server
+  linux-browsers:
+    needs: linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, chrome-video, firefox]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/server
+      - run: sudo apt-get update && sudo apt-get install -y imagemagick openbox pulseaudio
+      - run: |
+          pulseaudio --start --exit-idle-time=-1 || true
+          pactl load-module module-null-sink || true
+          xvfb-run -a -s '-screen 0 1280x900x24' sh -c "openbox & sleep 1; timeout 240 node tests/probe/run.mjs ${{ matrix.browser }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.browser }}
+          path: probe-out
+  safari:
+    needs: linux
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/server
+      - run: sudo safaridriver --enable; perl -e 'alarm 300; exec @ARGV' node tests/probe/run.mjs safari
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: safari
+          path: probe-out
