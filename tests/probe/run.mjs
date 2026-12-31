@@ -79,6 +79,10 @@ try {
   await go(O + '/?p=1#/show/744021')
   await click('.episode .episode-name')
   await until('playing', `return document.querySelector('audio').currentTime>0.5`)
+  if (which === 'safari') {
+    note('layout', await run(`const r=(q)=>{const e=document.querySelector(q);if(!e)return q+' missing';const b=e.getBoundingClientRect();return [q,Math.round(b.x),Math.round(b.y),Math.round(b.width),Math.round(b.height)].join(' ')};return [innerWidth,innerHeight,scrollX,scrollY,document.documentElement.scrollWidth,document.documentElement.scrollHeight,r('.shell'),r('main'),r('.player'),r('.caption-button'),r('.pip-source'),r('aside')]`))
+    await shot('page')
+  }
   await click('.caption-button')
   await run(`[...document.querySelectorAll('.subtitle-dialog button')].find(b=>b.textContent.includes('باز کردن متن')).click()`)
   await wait(400)
