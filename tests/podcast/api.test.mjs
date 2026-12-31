@@ -5,7 +5,7 @@ import { directory } from '../../lib/directory.mjs'
 import { makeApi } from '../../lib/api.mjs'
 import { duration, parseFeed, fetchEpisodes } from '../../lib/feed.mjs'
 import { orderEpisodes } from '../../shared/episodes.mjs'
-import { botLanguages, ownPhone, reply, userLanguage, webhookSecret } from '../../lib/bot.mjs'
+import { botLanguages, gateText, ownPhone, reply, userLanguage, webhookSecret } from '../../lib/bot.mjs'
 import { featured, genres, lists, normalize } from '../../shared/lists.mjs'
 
 const load = (name) =>
@@ -310,4 +310,99 @@ test('the bot speaks the Telegram language of each user and falls back to Englis
   const hit = reply(from('en', 'the daily'), db, host)
   assert.match(hit.text, /results for “the daily”[\s\S]*🎙 The Daily\n👤 The New York Times\n🏷 News & politics\n🎧 1,000 episodes/)
   assert.equal(new URL(reply(from('es'), db, host).reply_markup.inline_keyboard[0][0].web_app.url).searchParams.get('open'), 'world/es')
+})
+test('the bot asks for the channel first, then the number, and /delete starts over', async () => {
+  const saved = new Map(),
+    calls = []
+  let status = 'left',
+    broken = null
+  // Stands in for api.telegram.org.
+  const telegram = async (url, { body }) => {
+    const method = url.split('/').at(-1),
+      args = JSON.parse(body)
+    calls.push([method, args])
+    if (method !== 'getChatMember') return Response.json({ ok: true, result: true })
+    return Response.json(broken ? { ok: false, description: broken } : { ok: true, result: { status } })
+  }
+  const gated = makeApi(load, telegram)
+  const env = {
+    TELEGRAM_BOT_TOKEN: 'test-only',
+    NABUCAST_CHANNEL: '@example_channel',
+    NABUCAST_USERS: {
+      get: async (id) => saved.get(id),
+      put: async (id, value) => void saved.set(id, value),
+      delete: async (id) => void saved.delete(id),
+    },
+  }
+  const secret = await webhookSecret(env.TELEGRAM_BOT_TOKEN)
+  const post = async (update) => {
+    calls.length = 0
+    const r = await gated(
+      new Request(host + '/api/telegram', {
+        method: 'POST',
+        headers: { 'X-Telegram-Bot-Api-Secret-Token': secret },
+        body: JSON.stringify(update),
+      }),
+      env,
+    )
+    const body = await r.text()
+    return body === 'OK' ? null : JSON.parse(body)
+  }
+  const chat = { id: 77, type: 'private' },
+    from = { id: 77, language_code: 'fa' }
+  const say = (text, more) => post({ message: { chat, from, text, ...more } })
+  const press = () => post({ callback_query: { id: 'q', from, data: 'joined', message: { message_id: 9, chat } } })
+  const called = (method) => calls.find(([name]) => name === method)?.[1]
+
+  for (const text of ['/start', '/world', 'رادیو راه']) {
+    const [[join], [done]] = (await say(text)).reply_markup.inline_keyboard
+    assert.equal(join.url, 'https://t.me/example_channel')
+    assert.equal(done.callback_data, 'joined')
+  }
+  // The language and the privacy note are reachable before joining.
+  assert.equal((await say('/language')).reply_markup.keyboard.flat().length, 8)
+  assert.match((await say('/privacy')).text, /\/delete/)
+  // Pressing the button without joining only shows an alert.
+  assert.equal(await press(), null)
+  assert.equal(called('answerCallbackQuery').show_alert, true)
+  assert.equal(called('deleteMessage'), undefined)
+
+  status = 'member'
+  const asked = await press()
+  assert.equal(asked.reply_markup.keyboard[0][0].request_contact, true)
+  assert.match(asked.text, /قدم ۲ از ۲[\s\S]*فقط برای شناسایی/)
+  assert.equal(called('answerCallbackQuery').show_alert, false)
+  assert.equal(called('deleteMessage').message_id, 9)
+  assert.equal(called('setChatMenuButton'), undefined)
+
+  const welcome = await say(undefined, { contact: { user_id: 77, phone_number: '96890000000' } })
+  assert.ok(welcome.reply_markup.inline_keyboard[0][0].web_app)
+  assert.equal(called('setChatMenuButton').menu_button.type, 'web_app')
+  assert.equal(called('getChatMember'), undefined) // a recent yes is remembered
+  assert.ok((await say('/world')).reply_markup.inline_keyboard[0][0].web_app)
+
+  const gone = await say('/delete')
+  assert.equal(gone.reply_markup.remove_keyboard, true)
+  assert.equal(saved.size, 0)
+  assert.equal(called('setChatMenuButton').menu_button.type, 'commands')
+  assert.equal((await say('/start')).reply_markup.keyboard[0][0].request_contact, true)
+
+  // Somebody who leaves is stopped again; a bot without its admin right locks nobody out.
+  status = 'left'
+  assert.equal(await press(), null)
+  assert.ok((await say('/start')).reply_markup.inline_keyboard[1][0].callback_data)
+  broken = 'Bad Request: member list is inaccessible'
+  assert.equal((await say('/start')).reply_markup.keyboard[0][0].request_contact, true)
+  broken = 'Bad Request: user not found'
+  assert.ok((await say('/start')).reply_markup.inline_keyboard[1][0].callback_data)
+  assert.equal(await post({ message: { chat: { id: -1, type: 'group' }, from, text: '/start' } }), null)
+})
+test('the steps before the menu exist in all eight languages', () => {
+  for (const code of botLanguages) {
+    const from = { message: { text: '/start', from: { id: 5, language_code: code }, chat: { id: 5, type: 'private' } } }
+    const text = gateText(from)
+    for (const key of ['join', 'joinButton', 'joinedButton', 'notJoined', 'thanks', 'number', 'why', 'privacy', 'erased'])
+      assert.ok(text[key]?.length > 5, code + ' ' + key)
+    assert.ok(text.notJoined.length <= 200) // the limit of an alert
+  }
 })
