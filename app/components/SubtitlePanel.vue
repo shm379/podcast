@@ -590,6 +590,15 @@ onBeforeUnmount(() => {
       <p v-if="issue" role="alert" class="sub-error">{{ issue }}</p>
       <p v-if="notice" class="muted" role="status">{{ notice }}</p>
       <template v-if="cues.length">
+        <EpisodeSummary
+          :track="track"
+          :cues="cues"
+          :source="source"
+          :target="target"
+          :duration="duration"
+          :busy="!!stage"
+          @whole="startSpeech()"
+        />
         <div class="sub-translate" v-if="!stage || streaming">
           <div class="sub-bar">
             <Languages />
