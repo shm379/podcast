@@ -1,0 +1,33 @@
+name: Browser summary end to end
+on:
+  push:
+    branches: ['bench/browser-summary']
+    paths:
+      [
+        'bench/summary/e2e.mjs',
+        'app/workers/summarize.js',
+        'shared/summary.mjs',
+        '.github/workflows/browser-summary-e2e.yml',
+      ]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  e2e:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: actions/download-artifact@v4
+        with:
+          {
+            name: transcripts,
+            path: out,
+            run-id: 52944224953,
+            github-token: '${{ github.token }}',
+          }
+      - run: npm install --no-save --prefix /tmp/b puppeteer-core esbuild@0.28.2 && ln -s /tmp/b/node_modules node_modules
+      - run: node bench/summary/e2e.mjs
