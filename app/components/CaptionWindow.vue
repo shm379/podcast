@@ -1,6 +1,6 @@
 <script setup>
 import { Play, Pause, RotateCcw, RotateCw } from 'lucide-vue-next'
-import { viewRows, windowKind, wrapLine } from '../../shared/caption-view.mjs'
+import { viewRows, wrapLine } from '../../shared/caption-view.mjs'
 
 const props = defineProps({
   title: { type: String, default: '' },
@@ -11,8 +11,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['toggle', 'jump'])
 const opened = defineModel('opened', { type: Boolean, default: false })
-const { mode, auto } = useCaptionView()
-const kind = windowKind(globalThis.window)
+const { mode, auto, kind } = useCaptionView()
 const host = shallowRef(),
   video = ref(),
   held = ref({ text: '', translation: '' })

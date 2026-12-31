@@ -1,5 +1,5 @@
 import { ref, watch } from 'vue'
-import { viewMode } from '../../shared/caption-view.mjs'
+import { viewMode, windowKind } from '../../shared/caption-view.mjs'
 
 function stored(key, read) {
   const name = 'mojcast:' + key
@@ -15,10 +15,22 @@ function stored(key, read) {
   })
   return state
 }
+// Only desktop Chrome and Edge open the window by themselves. Others refuse the action's name.
+function opensItself() {
+  if (windowKind(globalThis.window) !== 'document') return false
+  try {
+    navigator.mediaSession.setActionHandler('enterpictureinpicture', null)
+    return true
+  } catch {
+    return false
+  }
+}
 let shared
 // One choice for the line over the player and for the floating window, kept in this browser.
 export function useCaptionView() {
   shared ??= {
+    kind: windowKind(globalThis.window),
+    opensItself: opensItself(),
     mode: stored('caption-view', viewMode),
     auto: stored('caption-auto', (v) => v !== false),
   }

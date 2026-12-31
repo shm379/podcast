@@ -27,7 +27,7 @@ import {
   subtitleText,
   timeLabel,
 } from '../../shared/subtitles.mjs'
-import { viewRows, windowKind } from '../../shared/caption-view.mjs'
+import { viewRows } from '../../shared/caption-view.mjs'
 
 const props = defineProps({
   track: { type: Object, required: true },
@@ -91,10 +91,9 @@ const canRecognize = computed(() => Object.hasOwn(packs, source.value))
 const canLocal = computed(() => [source.value, target.value].every((x) => mtCodes.includes(mtCode(x))))
 const active = computed(() => currentCue(cues.value, props.position - offset.value))
 const line = computed(() => cues.value[active.value])
-const { mode: view, auto: autoWindow } = useCaptionView()
+const { mode: view, auto: autoWindow, opensItself } = useCaptionView()
 const lineTranslation = computed(() => translated.value[active.value])
 const overlayRows = computed(() => viewRows(view.value, line.value?.text, lineTranslation.value))
-const canAuto = windowKind(globalThis.window) === 'document' && !!globalThis.navigator?.mediaSession
 defineExpose({ line, lineTranslation })
 const selected = computed(() => {
   if (active.value >= 0) return active.value
@@ -523,7 +522,7 @@ onBeforeUnmount(() => {
       </div>
       <div class="sub-bar">
         <CaptionViewPicker />
-        <label v-if="canAuto" class="sub-check"
+        <label v-if="opensItself" class="sub-check"
           ><input type="checkbox" v-model="autoWindow" />با رفتن به تب دیگر پنجرهٔ شناور باز شود</label
         >
       </div>

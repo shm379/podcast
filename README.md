@@ -36,6 +36,12 @@ Select an episode and open the captions button. Set the spoken language and choo
 
 Translation is opt-in per episode. The [Chrome Translator API](https://developer.chrome.com/docs/ai/translator-api) checks device and language-pair availability and may install a language pack. Alternatively a separate worker loads [TinyTranslate](https://github.com/dkaraush/tinytranslate) from a pinned revision, verifies the WASM digest and translates directly between 82 languages. The first language pair downloads about 45 MB and each further language about 10 MB, cached where supported. Both options translate on the device and can follow new lines during transcription. Opening an external Google Translate link sends only the selected line and language codes to Google. Local audio and transcripts have no server upload endpoint. Some webviews lack the required APIs. Use an up-to-date standalone browser if necessary.
 
+## Floating captions
+
+The listener chooses whether the line over the player shows the original, the translation or both. The same choice drives a floating window that stays above other tabs and programs. Desktop Chrome, Edge and Firefox 151 or later use [Document Picture-in-Picture](https://developer.mozilla.org/docs/Web/API/Document_Picture-in-Picture_API) with playback buttons. Safari and Chrome on Android paint the line on a canvas and show it as an ordinary picture-in-picture video. In-app browsers and Firefox on Android have neither, so the button is hidden and the line stays over the player.
+
+Desktop Chrome and Edge also open the window when the listener moves to another tab and close it on return. The browser decides: the page must be HTTPS, the episode must be audible, and the listener must allow the site when asked. The caption panel has a switch for this.
+
 ## Directory and media
 
 Data comes from the [Podcast Index public datasets](https://github.com/Podcastindex-org/web-ui/blob/master/server/data/public_datasets.json) and publisher RSS feeds. The bundled directory was generated from the 26 December 2026 snapshot. Language tags and categories are publisher-supplied, with additional topic rules and editorial adjustments. It is an index, not a guarantee of complete coverage or availability.
