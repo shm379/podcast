@@ -65,6 +65,7 @@ try {
     for (const f of [`${out}/${which}-${name}.png`, `${out}/${which}-${name}-screen.png`]) try { execSync(which === 'safari' ? `sips -Z 900 -s format jpeg ${f} --out /tmp/s.jpg` : `convert ${f} -resize 900x -quality 60 /tmp/s.jpg`, { stdio: 'ignore' }); console.log('IMG ' + f.split('/')[1] + ' ' + fs.readFileSync('/tmp/s.jpg').toString('base64')) } catch {} }
   if (which === 'chrome-video') await wd('POST', S + '/goog/cdp/execute', { cmd: 'Page.addScriptToEvaluateOnNewDocument', params: { source: 'delete window.documentPictureInPicture' } })
   await wd('POST', S + '/timeouts', { implicit: 8000 })
+  if (which === 'safari') await wd('POST', S + '/window/rect', { x: 0, y: 0, width: 1200, height: 800 }).catch((e) => console.log(e.message))
   await go('http://127.0.0.1:3000/')
   await run(`return fetch('/api/shows/744021?recent=1').then(r=>r.json()).then(d=>{const e=d.episodes[0];
     const cues=[...Array(60)].map((_,i)=>({start:i*3,end:i*3+2.6,text:'This is English line number '+(i+1)+', a little longer than usual.',raw:''}));
@@ -78,7 +79,7 @@ try {
   await wait(400)
   await shot('panel')
   note('picker in the panel', await run(`return document.querySelectorAll('.subtitle-dialog .view-picker button').length`))
-  await click('.sub-head .icon')
+  await run(`document.querySelector('.sub-head .icon').click()`)
   await until('line over the player shows only the translation', `const l=document.querySelector('.subtitle-live');return l&&l.children.length===1&&/ترجمه/.test(l.textContent)&&l.textContent`)
   const pip = which === 'chrome' || which === 'firefox'
   await click('[aria-label="پنجرهٔ شناور زیرنویس"]')
