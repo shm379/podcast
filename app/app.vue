@@ -651,7 +651,8 @@ onBeforeUnmount(() => {
         </section>
         <template v-if="detail.episodes.length">
           <p class="caption-hint">
-            <Captions />برای دیدن متن و ترجمه، پس از انتخاب قسمت، «زیرنویس» را در پخش‌کننده بزنید.
+            <Captions />زیرنویس و ترجمه هنگام پخش خودکار نمایش داده می‌شود. برای تنظیم یا خاموش کردن،
+            «زیرنویس» را در پخش‌کننده بزنید.
           </p>
           <div class="section-title episode-tools">
             <h2>قسمت‌ها</h2>
