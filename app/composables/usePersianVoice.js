@@ -102,6 +102,7 @@ export function usePersianVoice({ cues, read, time, playing, rate, wanted }) {
   const queue = voiceQueue({ read, clean: speechText })
   const source = shallowRef()
   let busy = false,
+    gone = false,
     calm
   clearTimeout(leaving)
 
@@ -143,7 +144,7 @@ export function usePersianVoice({ cues, read, time, playing, rate, wanted }) {
       s.work += ms / 1000
       s.sound += pcm.length / sampleRate
       s.slow.value = s.sound > 15 && s.work > s.sound
-      if (active.value && name === s.name.value) queue.keep(next, trim(pcm), ms / 1000)
+      if (!gone && active.value && name === s.name.value) queue.keep(next, trim(pcm), ms / 1000)
     } catch (e) {
       if (e.message !== 'stopped') {
         quit()
@@ -155,7 +156,9 @@ export function usePersianVoice({ cues, read, time, playing, rate, wanted }) {
     tick()
   }
   function tick() {
-    if (!active.value || !playing()) return
+    // An answer that arrives after the episode was left must not speak over the next one, nor ask
+    // the shared worker again and so take the next episode's answer away.
+    if (gone || !active.value || !playing()) return
     const now = time(),
       rows = toRaw(cues.value)
     if (queue.moved(now)) hush()
@@ -206,6 +209,7 @@ export function usePersianVoice({ cues, read, time, playing, rate, wanted }) {
     } else quit()
   })
   onBeforeUnmount(() => {
+    gone = true
     hush()
     queue.clear()
     // The next episode takes the loaded voice over. Without one it leaves memory.
