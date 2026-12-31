@@ -78,7 +78,7 @@ try {
   if (which === 'chrome-video') await wd('POST', S + '/goog/cdp/execute', { cmd: 'Page.addScriptToEvaluateOnNewDocument', params: { source: 'delete window.documentPictureInPicture' } })
   await wd('POST', S + '/timeouts', { implicit: 8000 })
   await wd('POST', S + '/window/rect', { x: 0, y: 0, width: 1200, height: 800 }).catch((e) => console.log(e.message))
-  if (which === 'safari') {
+  if (which === 'safari' && process.env.CONTROL) {
     await go(O + '/control'); await wait(2500); await shot('control')
     note('control video', await run('return [v.readyState,v.videoWidth,v.paused,window.pe||null]'))
     await click('#b'); await wait(2500)
