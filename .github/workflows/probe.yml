@@ -1,0 +1,61 @@
+name: Voice probe
+on:
+  push:
+    branches: ['ci/voice-probe']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --no-fund --no-audit
+      - run: npm test
+      - run: npm run typecheck
+      - run: npm run build && node scripts/check-build.mjs
+      - run: ls -la dist/server .output/public/_nuxt | sort -k5 -n | tail -12
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/server
+  live:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts --no-fund --no-audit
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/server
+      - run: node tests/probe/live.mjs
+  browsers:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, firefox]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/server
+      - run: sudo apt-get update && sudo apt-get install -y imagemagick openbox pulseaudio pulseaudio-utils
+      - run: |
+          pulseaudio --start --exit-idle-time=-1 || true
+          pactl load-module module-null-sink || true
+          xvfb-run -a -s '-screen 0 1280x900x24' sh -c "openbox & sleep 1; timeout 420 node tests/probe/run.mjs ${{ matrix.browser }}"
