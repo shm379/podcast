@@ -3,13 +3,13 @@ import { LoaderCircle, Sparkles } from 'lucide-vue-next'
 import { fa } from '../../shared/lists.mjs'
 import { mtCode, mtCodes, mtControl } from '../../shared/subtitles.mjs'
 import {
+  canSummarize,
   coverage,
   needsEnglish,
   parseSummary,
   passages,
   sentences,
   summaryKey,
-  summaryModel,
 } from '../../shared/summary.mjs'
 
 const props = defineProps({
@@ -38,7 +38,7 @@ const stage = ref(''),
 const share = computed(() => coverage(props.cues, props.duration))
 const whole = computed(() => share.value > 0.93)
 const readable = computed(() => !needsEnglish(props.source) || mtCodes.includes(mtCode(props.source)))
-const size = summaryModel(globalThis.navigator).megabytes
+const offered = canSummarize(globalThis.navigator)
 let job = 0,
   workers = []
 const message = computed(
@@ -185,7 +185,7 @@ async function start() {
 }
 </script>
 <template>
-  <section class="sub-translate sub-summary" aria-label="خلاصهٔ قسمت">
+  <section v-if="offered" class="sub-translate sub-summary" aria-label="خلاصهٔ قسمت">
     <template v-if="summary">
       <strong
         >خلاصهٔ
@@ -221,7 +221,7 @@ async function start() {
         متن {{ fa(Math.round(share * 100)) }}٪ این قسمت آماده است و خلاصه فقط همین بخش را در بر می‌گیرد.
       </small>
       <small v-if="!summary">
-        بار اول حدود {{ fa(size) }} مگابایت دریافت می‌شود و روی دستگاه می‌ماند. متن جایی فرستاده نمی‌شود.
+        بار اول حدود ۸۰۰ مگابایت دریافت می‌شود و روی دستگاه می‌ماند. متن جایی فرستاده نمی‌شود.
       </small>
     </template>
     <p v-if="issue" class="sub-error" role="alert">{{ issue }}</p>

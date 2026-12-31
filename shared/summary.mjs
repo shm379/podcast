@@ -3,26 +3,16 @@ import { mtCode } from './subtitles.mjs'
 
 // The languages that LFM2.5 reads. Any other transcript is put into English first.
 export const summaryLanguages = ['en', 'ar', 'zh', 'fr', 'de', 'ja', 'ko', 'pt', 'es']
-// Both were read in full on real episodes. The larger one is more exact, the smaller one fits a phone.
-export const summaryModels = {
-  desktop: {
-    id: 'LiquidAI/LFM2.5-1.2B-Instruct-ONNX',
-    revision: '10f72e70abf67ac0fd7ebf15bc5854726891d864',
-    megabytes: 800,
-  },
-  phone: {
-    id: 'LiquidAI/LFM2.5-350M-ONNX',
-    revision: 'd11593fd9eb408e322667926656598896c2d5ff9',
-    megabytes: 290,
-  },
+export const summaryModel = {
+  id: 'LiquidAI/LFM2.5-1.2B-Instruct-ONNX',
+  revision: '10f72e70abf67ac0fd7ebf15bc5854726891d864',
 }
-// An iPad calls itself a Mac, but a Mac has no touch screen.
-export const summaryModel = ({ userAgent = '', maxTouchPoints = 0, deviceMemory } = {}) =>
-  /Android|iPhone|iPad|Mobile/i.test(userAgent) ||
-  (/Macintosh/.test(userAgent) && maxTouchPoints > 1) ||
-  deviceMemory <= 4
-    ? summaryModels.phone
-    : summaryModels.desktop
+// Only computers: a model small enough for a phone got facts wrong on real episodes, and this one
+// needs over 2 GB of memory. An iPad calls itself a Mac, but a Mac has no touch screen.
+export const canSummarize = ({ userAgent = '', maxTouchPoints = 0, deviceMemory } = {}) =>
+  !/Android|iPhone|iPad|Mobile/i.test(userAgent) &&
+  !(/Macintosh/.test(userAgent) && maxTouchPoints > 1) &&
+  !(deviceMemory <= 4)
 export const summaryKey = (show, episode, target) =>
   'nabucast:summary:' + show.id + ':' + episode.date + ':' + episode.title + ':' + target
 

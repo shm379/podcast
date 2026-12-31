@@ -1,13 +1,13 @@
 // Only loaded after explicit user selection. No transcript leaves this Worker.
-// LFM2.5 (LFM Open License 1.0) runs on the device's graphics chip through WebGPU.
+// LFM2.5-1.2B (LFM Open License 1.0) runs on the device's graphics chip through WebGPU.
 import { summaryModel, summaryPrompt } from '../../shared/summary.mjs'
 
 const library = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.4.0/dist/transformers.min.js'
 const integrity = 'sha384-OoVfkLdh4JgRLrY49hMELER1zxSBQT5YIx4zpukXE72eEw+KCLfefUyIZyEv8Gw+'
-const { id, revision } = summaryModel(navigator)
+const { id, revision } = summaryModel
 // The model was trained on 32,768 tokens. A longer transcript is summarized in parts.
 const limit = 14000
-// Reading in steps keeps the memory for one step small, which phones need.
+// Reading in steps keeps the memory for one step small.
 const step = 512
 let hf, tokenizer, model
 

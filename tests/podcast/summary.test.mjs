@@ -1,14 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  canSummarize,
   coverage,
   needsEnglish,
   parseSummary,
   passages,
   sentences,
   summaryKey,
-  summaryModel,
-  summaryModels,
   summaryPrompt,
 } from '../../shared/summary.mjs'
 
@@ -68,10 +67,13 @@ test('only languages outside the model go through English, and each summary has 
   assert.notEqual(summaryKey({ id: 1 }, episode, 'fa'), summaryKey({ id: 1 }, episode, 'en'))
   assert.match(summaryPrompt('Oil', 'abc', true), /one part of the transcript[^<]*"Oil"[\s\S]*abc/)
 })
-test('phones and small devices get the smaller model', () => {
+test('only computers with enough memory offer a summary', () => {
   const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)'
-  assert.equal(summaryModel({ userAgent: mac, maxTouchPoints: 0, deviceMemory: 8 }), summaryModels.desktop)
-  assert.equal(summaryModel({ userAgent: mac, maxTouchPoints: 5 }), summaryModels.phone)
-  assert.equal(summaryModel({ userAgent: 'Mozilla/5.0 (Linux; Android 15) Mobile' }), summaryModels.phone)
-  assert.equal(summaryModel({ userAgent: 'Windows NT 10.0', deviceMemory: 4 }), summaryModels.phone)
+  const windows = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)'
+  assert.equal(canSummarize({ userAgent: mac, maxTouchPoints: 0 }), true)
+  assert.equal(canSummarize({ userAgent: windows, maxTouchPoints: 10, deviceMemory: 8 }), true)
+  assert.equal(canSummarize({ userAgent: windows, deviceMemory: 4 }), false)
+  assert.equal(canSummarize({ userAgent: mac, maxTouchPoints: 5 }), false)
+  assert.equal(canSummarize({ userAgent: 'Mozilla/5.0 (Linux; Android 15) Mobile' }), false)
+  assert.equal(canSummarize({ userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)' }), false)
 })
