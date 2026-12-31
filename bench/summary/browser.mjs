@@ -8,10 +8,10 @@ const root = '/tmp/b/node_modules/'
 const page = `<!doctype html><script type="module">
 const w = new Worker('/worker.js', { type: 'module' })
 w.onmessage = (e) => (e.data.log ? console.log(e.data.log) : (window.result = e.data))
-w.onerror = (e) => (window.result = { error: e.message })
+w.onerror = (e) => (window.result = { error: e.message || 'worker did not load' })
 window.go = (x) => w.postMessage(x)
 </script>`
-const worker = `import { env, AutoTokenizer, AutoModelForCausalLM, TextStreamer } from '/m/@huggingface/transformers/dist/transformers.web.js'
+const worker = `import { env, AutoTokenizer, AutoModelForCausalLM, TextStreamer } from '/m/@huggingface/transformers/dist/transformers.min.js'
 env.backends.onnx.wasm.wasmPaths = '/m/onnxruntime-web/dist/'
 onmessage = async ({ data: { id, dtype, device, threads, text } }) => {
   try {
