@@ -32,7 +32,7 @@ const rows = computed(() =>
   props.note ? [] : viewRows(mode.value, held.value.text, held.value.translation),
 )
 const idle = computed(() => props.note || '…')
-let pip, canvas
+let pip, canvas, primer
 
 function dress(target) {
   const doc = target.document
@@ -119,10 +119,12 @@ onMounted(() => {
   document.fonts?.load("42px 'Vazirmatn Variable'").then(paint, () => {})
   video.value.srcObject = canvas.captureStream()
   video.value.play().catch(() => {})
-  // A second paint gives the stream its first frame in browsers that skip the one before it.
-  setTimeout(paint, 60)
+  // A canvas stream carries a frame only when something is painted, and Safari misses those from
+  // before the video started. The line is painted again until the video has a picture.
+  primer = setInterval(() => (video.value?.readyState > 1 ? clearInterval(primer) : paint()), 200)
 })
 onBeforeUnmount(() => {
+  clearInterval(primer)
   register(false)
   hide()
   for (const track of video.value?.srcObject?.getTracks() || []) track.stop()
