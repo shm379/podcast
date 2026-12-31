@@ -19,30 +19,12 @@ jobs:
         include:
           - {
               os: macos-15,
-              args: 'onnx-community/Qwen3.5-0.8B-Text-ONNX q4f16 webgpu',
-            }
-          - {
-              os: macos-15,
-              args: 'onnx-community/Qwen3.5-2B-ONNX-OPT q4f16 webgpu',
-            }
-          - {
-              os: macos-15,
               args: 'onnx-community/gemma-4-E2B-it-qat-mobile-ONNX q2f16 webgpu',
             }
           - {
               os: macos-15,
-              args: 'onnx-community/gemma-3-1b-it-ONNX-GQA q4f16 webgpu',
+              args: 'onnx-community/Qwen3.5-0.8B-Text-ONNX q4f16 webgpu',
             }
-          - { os: macos-15, args: 'LiquidAI/LFM2.5-350M-ONNX q4f16 webgpu' }
-          - {
-              os: ubuntu-latest,
-              args: 'onnx-community/Qwen3.5-0.8B-Text-ONNX q4 wasm 1',
-            }
-          - {
-              os: ubuntu-latest,
-              args: 'onnx-community/Qwen3.5-0.8B-Text-ONNX q4 wasm 4',
-            }
-          - { os: ubuntu-latest, args: 'LiquidAI/LFM2.5-350M-ONNX q4 wasm 1' }
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }

@@ -1,0 +1,32 @@
+name: Browser summary quality
+on:
+  push:
+    branches: ['bench/browser-summary']
+    paths:
+      ['bench/summary/run.mjs', '.github/workflows/browser-summary-quality.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [gemma4-e2b]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: actions/download-artifact@v4
+        with:
+          {
+            name: transcripts,
+            path: out,
+            run-id: 52944224953,
+            github-token: '${{ github.token }}',
+          }
+      - run: npm install --no-save --prefix /tmp/b @huggingface/transformers@4.4.0 mpg123-decoder@1.0.3 && ln -s /tmp/b/node_modules node_modules
+      - run: node bench/summary/run.mjs ${{ matrix.model }}

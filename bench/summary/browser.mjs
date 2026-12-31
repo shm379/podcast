@@ -19,6 +19,7 @@ onmessage = async ({ data: { id, dtype, device, threads, text } }) => {
     if (navigator.gpu) { const a = await navigator.gpu.requestAdapter(); const i = a?.info; postMessage({ log: 'gpu ' + [i?.vendor, i?.architecture, i?.description, a?.features.has('shader-f16')].join('/') }) }
     let t = performance.now()
     const tok = await AutoTokenizer.from_pretrained(id)
+    tok.chat_template ??= await (await fetch('https://huggingface.co/' + id + '/resolve/main/chat_template.jinja')).text()
     const model = await AutoModelForCausalLM.from_pretrained(id, { dtype, device })
     const load = performance.now() - t
     for (const words of [150, 1000]) {
@@ -26,7 +27,7 @@ onmessage = async ({ data: { id, dtype, device, threads, text } }) => {
       const n = inputs.input_ids.dims[1]
       let first, made = 0
       t = performance.now()
-      const out = await model.generate({ ...inputs, max_new_tokens: 80, do_sample: false, streamer: new TextStreamer(tok, { skip_prompt: true, callback_function() {}, token_callback_function() { made++; first ??= performance.now() } }) })
+      const out = await model.generate({ ...inputs, max_new_tokens: 80, do_sample: false, repetition_penalty: 1.1, streamer: new TextStreamer(tok, { skip_prompt: true, callback_function() {}, token_callback_function() { made++; first ??= performance.now() } }) })
       const end = performance.now()
       postMessage({ log: JSON.stringify({ load: Math.round(load / 1000) + 's', in: n, prefill: Math.round(first - t) + 'ms', prefillTokS: Math.round(n / (first - t) * 1000), decodeTokS: +((made - 1) / (end - first) * 1000).toFixed(1), text: tok.batch_decode(out.slice(null, [n, null]), { skip_special_tokens: true })[0].slice(0, 260) }) })
     }

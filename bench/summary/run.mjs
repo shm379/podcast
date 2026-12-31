@@ -62,7 +62,7 @@ async function ask(prompt, max) {
     ...inputs,
     max_new_tokens: max,
     do_sample: false,
-    repetition_penalty: 1.05,
+    repetition_penalty: 1.1,
   })
   const made = out.dims[1] - n
   const text = tok
