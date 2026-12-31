@@ -105,11 +105,11 @@ self.onmessage = async ({ data }) => {
       const notes = []
       for (const [i, part] of parts.entries()) {
         self.postMessage({ part: i + 1, parts: parts.length })
-        notes.push(await ask(summaryPrompt(part, true)))
+        notes.push(await ask(summaryPrompt(data.title, part, true)))
       }
       text = notes.join('\n')
     }
-    self.postMessage({ summary: await ask(summaryPrompt(text)) })
+    self.postMessage({ summary: await ask(summaryPrompt(data.title, text)) })
   } catch (e) {
     self.postMessage({
       error: e.message === 'gpu' ? 'gpu' : stage,

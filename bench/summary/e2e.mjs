@@ -28,8 +28,10 @@ window.go = async (ep) => { try {
   const t = [performance.now()], time = {}
   const lap = (k) => { t.push(performance.now()); time[k] = Math.round((t.at(-1) - t.at(-2)) / 100) / 10 }
   let rows = passages(ep.cues)
-  if (needsEnglish(ep.lang)) { rows = await translate(rows, ep.lang, 'en'); lap('toEnglish') }
-  const [w, p] = talk('/summarize.js', (d) => { if (d.stage) lap('load'); return d.summary }); w.postMessage({ rows })
+  let title = ep.title
+  if (needsEnglish(ep.lang)) { [title, ...rows] = await translate([title, ...rows], ep.lang, 'en'); lap('toEnglish') }
+  console.log('title: ' + title)
+  const [w, p] = talk('/summarize.js', (d) => { if (d.stage) lap('load'); return d.summary }); w.postMessage({ rows, title })
   const raw = await p; lap('summary')
   const { lead, points } = parseSummary(raw)
   const groups = [lead, ...points].map(sentences)
@@ -72,7 +74,11 @@ for (const name of ['en-short', 'fa-short', 'fa-long', 'en-long']) {
         .reduce((a, s) => a + parseInt(s), 0),
     )
   }, 700)
-  tab.evaluate((x) => void window.go(x), { lang: ep.lang, cues: ep.cues })
+  tab.evaluate((x) => void window.go(x), {
+    lang: ep.lang,
+    cues: ep.cues,
+    title: ep.title,
+  })
   await tab.waitForFunction('window.result', { timeout: 900000, polling: 500 })
   clearInterval(timer)
   const r = await tab.evaluate('window.result')

@@ -67,16 +67,19 @@ export function coverage(cues, duration) {
   if (duration - end < 60) covered += duration - end
   return Math.min(1, covered / duration)
 }
-export const summaryPrompt = (text, part) =>
+// Without the title a small model may take the credits or an advertisement for the subject.
+export const summaryPrompt = (title, text, part) =>
   'Below is ' +
   (part ? 'one part of ' : '') +
-  'the transcript of a podcast episode. It was made by speech recognition and has mistakes.\n\n<transcript>\n' +
+  'the transcript of a podcast episode titled "' +
+  title +
+  '". It was made by speech recognition and has mistakes.\n\n<transcript>\n' +
   text +
   '\n</transcript>\n\nSummarize ' +
   (part ? 'this part' : 'the whole episode') +
   ' in English: first one sentence that says what it is about, then ' +
   (part ? 3 : 5) +
-  ' short bullet points with its main facts and ideas. Use only what the transcript says. Skip advertisements. Write only in English.'
+  ' short bullet points with its main facts and ideas. Use only what the transcript says. Skip advertisements and credits. Write only in English.'
 
 export function parseSummary(output) {
   const lines = output

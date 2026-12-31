@@ -16,6 +16,11 @@ jobs:
   e2e:
     runs-on: macos-15
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        model:
+          ['LiquidAI/LFM2.5-350M-ONNX', 'LiquidAI/LFM2.5-1.2B-Instruct-ONNX']
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -30,4 +35,4 @@ jobs:
             github-token: '${{ github.token }}',
           }
       - run: npm install --no-save --prefix /tmp/b puppeteer-core esbuild@0.28.2 && ln -s /tmp/b/node_modules node_modules
-      - run: node bench/summary/e2e.mjs
+      - run: node bench/summary/e2e.mjs ${{ matrix.model }}
