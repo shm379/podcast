@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import { directory } from '../../lib/directory.mjs'
 import { makeApi } from '../../lib/api.mjs'
 import { duration, parseFeed, fetchEpisodes } from '../../lib/feed.mjs'
+import { orderEpisodes } from '../../shared/episodes.mjs'
 import { reply, webhookSecret } from '../../lib/bot.mjs'
 import { featured, genres, lists, normalize } from '../../shared/lists.mjs'
 
@@ -74,6 +75,7 @@ test('HTTP directory, offline detail and music fallback', async () => {
   )
   const info = await (await get('shows/744021?recent=1')).json()
   assert.equal(info.episodes.length, episodes[744021].length)
+  assert.equal(info.complete, false)
   const music = await (await get('shows/' + catalog.find((r) => r[3] === 'music')[0])).json()
   assert.deepEqual(music.episodes, [])
   assert.ok(music.show.link.startsWith('https://'))
@@ -88,6 +90,58 @@ test('feed parsing keeps playable unique enclosures and ignores entity declarati
   assert.equal(items[0].seconds, 3907)
   assert.equal(items[0].audio, 'https://cdn.example.org/voice?a=1&b=2')
   assert.equal(parseFeed('<!ENTITY test "unsafe">' + item).length, 0)
+})
+const archive = (count) =>
+  Array.from(
+    { length: count },
+    (_, i) =>
+      `<item><title>قسمت ${count - i}</title><pubDate>${new Date(1.6e12 + (count - i) * 864e5).toUTCString()}</pubDate><description><![CDATA[${'متن '.repeat(400)}]]></description><enclosure type="audio/mpeg" url="https://cdn.example.org/${count - i}.mp3"/></item>`,
+  )
+const feedOf = (chunks) => async () =>
+  new Response(
+    new ReadableStream({
+      async pull(c) {
+        const next = chunks.shift()
+        if (next instanceof Error) c.error(next)
+        else if (next) c.enqueue(next)
+        else c.close()
+      },
+    }),
+  )
+const source = { 7: 'https://feeds.acast.com/example' }
+test('the whole archive is read, so the oldest episode is the real first one', async () => {
+  const bytes = new TextEncoder().encode('<rss><channel>' + archive(654).join('\n') + '</channel></rss>')
+  const chunks = []
+  for (let i = 0; i < bytes.length; i += 16381) chunks.push(bytes.subarray(i, i + 16381))
+  const { items, complete } = await fetchEpisodes(source, feedOf(chunks))
+  assert.equal(items.length, 654)
+  assert.equal(complete, true)
+  assert.equal(items[0].title, 'قسمت 654')
+  assert.equal(orderEpisodes(items)[0].title, 'قسمت 1')
+})
+test('an archive that breaks off or passes the limit is marked incomplete', async () => {
+  const encode = (s) => new TextEncoder().encode(s)
+  const broken = await fetchEpisodes(
+    source,
+    feedOf([encode(archive(150).slice(0, 90).join('')), new Error('timeout')]),
+  )
+  assert.equal(broken.items.length, 90)
+  assert.equal(broken.complete, false)
+  const long = await fetchEpisodes(source, feedOf([encode(archive(2600).join(''))]))
+  assert.equal(long.items.length, 2500)
+  assert.equal(long.complete, false)
+})
+test('episodes are ordered by date both ways, with undated ones last', () => {
+  const list = [{ date: 3 }, { date: 0 }, { date: 1 }, { date: 2 }]
+  assert.deepEqual(
+    orderEpisodes(list).map((e) => e.date),
+    [1, 2, 3, 0],
+  )
+  assert.deepEqual(
+    orderEpisodes(list, 'newest').map((e) => e.date),
+    [3, 2, 1, 0],
+  )
+  assert.equal(list[0].date, 3)
 })
 test('only allowlisted publisher hosts can be requested, including on redirect', async () => {
   let calls = 0
