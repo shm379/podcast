@@ -32,6 +32,7 @@ import {
   Globe2,
   Captions,
   PictureInPicture2,
+  Speech,
 } from 'lucide-vue-next'
 import { featured, genres, lists, byList, normalize, fa } from '../shared/lists.mjs'
 import { languageName, marketName, popularLanguages, sortedLanguages } from '../shared/languages.mjs'
@@ -109,6 +110,14 @@ watch(
     captions.value = false
   },
 )
+// The original stays audible under the Persian voice. iPhones ignore the volume, so it is muted there.
+const voice = computed(() => captionPanel.value?.voice)
+function duck(speaking) {
+  if (!audio.value) return
+  audio.value.volume = speaking ? 0.18 : 1
+  audio.value.muted = speaking && audio.value.volume > 0.5
+}
+watch(useVoiceSpeaking(), duck)
 const route = ref(''),
   param = ref(''),
   query = ref(''),
@@ -730,6 +739,7 @@ onBeforeUnmount(() => {
       :translation="captionPanel?.lineTranslation"
       :note="captionPanel?.idleNote"
       :playing="playing"
+      :voice="voice"
       @toggle="toggle"
       @jump="seek(position + $event)"
     />
@@ -742,6 +752,7 @@ onBeforeUnmount(() => {
       :playing="playing"
       :position="position"
       :duration="length"
+      :speed="speed"
       @seek="seek"
       @toggle="toggle"
     />
@@ -804,6 +815,15 @@ onBeforeUnmount(() => {
           aria-label="متن و زیرنویس"
         >
           <Captions /><span>زیرنویس</span>
+        </button>
+        <button
+          v-if="voice?.available"
+          :aria-pressed="voice.on"
+          title="خواندن ترجمه با صدای فارسی"
+          aria-label="صدای فارسی"
+          @click="voice.toggle()"
+        >
+          <LoaderCircle v-if="voice.loading" class="spin" /><Speech v-else />
         </button>
         <button
           v-if="captionWindow?.kind"

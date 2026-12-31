@@ -1,5 +1,5 @@
 <script setup>
-import { Play, Pause, RotateCcw, RotateCw } from 'lucide-vue-next'
+import { LoaderCircle, Play, Pause, RotateCcw, RotateCw, Speech } from 'lucide-vue-next'
 import { viewRows, wrapLine } from '../../shared/caption-view.mjs'
 
 const props = defineProps({
@@ -9,6 +9,7 @@ const props = defineProps({
   translation: { type: String, default: '' },
   note: { type: String, default: '' },
   playing: Boolean,
+  voice: { type: Object, default: undefined },
 })
 const emit = defineEmits(['toggle', 'jump'])
 const opened = defineModel('opened', { type: Boolean, default: false })
@@ -157,6 +158,16 @@ defineExpose({ kind, toggle: () => (opened.value ? hide() : show()) })
       <div class="pip-bar">
         <CaptionViewPicker />
         <div class="pip-controls" dir="ltr">
+          <button
+            v-if="voice?.available"
+            type="button"
+            aria-label="صدای فارسی"
+            title="خواندن ترجمه با صدای فارسی"
+            :aria-pressed="voice.on"
+            @click="voice.toggle()"
+          >
+            <LoaderCircle v-if="voice.loading" class="spin" /><Speech v-else />
+          </button>
           <button type="button" aria-label="۱۵ ثانیه عقب" @click="emit('jump', -15)"><RotateCcw /></button>
           <button type="button" :aria-label="playing ? 'مکث' : 'پخش'" @click="emit('toggle')">
             <component :is="playing ? Pause : Play" fill="currentColor" />
@@ -229,7 +240,11 @@ defineExpose({ kind, toggle: () => (opened.value ? hide() : show()) })
   height: 36px;
   border-radius: 50%;
 }
-.pip-controls button:hover {
+.pip-controls button[aria-pressed='true'] {
+  background: #f8f7fb;
+  color: #101014;
+}
+.pip-controls button:hover:not([aria-pressed='true']) {
   background: #fff2;
 }
 .pip-controls svg {
