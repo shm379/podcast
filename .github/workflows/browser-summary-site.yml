@@ -1,0 +1,32 @@
+name: Browser summary on the built site
+on:
+  push:
+    branches: ['bench/browser-summary']
+    paths: ['bench/summary/site.mjs', '.github/workflows/browser-summary-site.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  site:
+    runs-on: macos-15
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: { device: [computer, phone] }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: bench }
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, path: site, ref: feat/episode-summary }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: actions/download-artifact@v4
+        with: { name: transcripts, path: bench/out, run-id: 52944224953, github-token: '${{ github.token }}' }
+      - run: npm ci && npm run build
+        working-directory: site
+      - run: npm install --no-save --prefix /tmp/b puppeteer-core && ln -s /tmp/b/node_modules node_modules
+        working-directory: bench
+      - run: |
+          (cd ../site && npm start) & sleep 5
+          node bench/summary/site.mjs ${{ matrix.device }}
+        working-directory: bench
