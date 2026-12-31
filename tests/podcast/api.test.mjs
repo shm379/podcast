@@ -265,9 +265,15 @@ test('with a user store the bot asks for the sender’s own number before anythi
   for (const card of [contact(999, '989120000000'), contact(undefined, '989120000000'), contact(base.from.id, 'x')])
     assert.ok((await send(card)).reply_markup.keyboard)
   assert.equal(saved.size, 0)
+  // The language can be chosen before the number is confirmed, and the request follows it.
+  assert.equal((await send({ ...base, text: '/language' })).reply_markup.keyboard.flat().length, 8)
+  const turkish = await send({ ...base, text: 'Türkçe' })
+  assert.match(turkish.text, /numaranı doğrula/)
+  assert.equal(turkish.reply_markup.keyboard[0][0].request_contact, true)
+  await send({ ...base, text: 'فارسی' })
   const welcome = await send(contact(base.from.id, '989120000000'))
   assert.ok(welcome.reply_markup.inline_keyboard.length)
-  assert.deepEqual([...saved], [[String(base.from.id), '{"phone":"+989120000000"}']])
+  assert.deepEqual([...saved], [[String(base.from.id), '{"lang":"fa","phone":"+989120000000"}']])
   // The language keyboard changes the answers and is remembered with the number.
   const picker = await send({ ...base, text: '/language' })
   assert.deepEqual(picker.reply_markup.keyboard.flat().map((k) => k.text).slice(0, 2), ['فارسی', 'English'])
