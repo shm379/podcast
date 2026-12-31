@@ -31,6 +31,7 @@ import {
   Compass,
   Globe2,
   Captions,
+  PictureInPicture2,
 } from 'lucide-vue-next'
 import { featured, genres, lists, byList, normalize, fa } from '../shared/lists.mjs'
 import { orderEpisodes } from '../shared/episodes.mjs'
@@ -100,7 +101,10 @@ const languages = computed(() => sortedLanguages(home.value?.languages))
 const markets = computed(() =>
   Object.keys(home.value?.markets || {}).sort((a, b) => marketName(a).localeCompare(marketName(b), 'fa')),
 )
-const captions = ref(false)
+const captions = ref(false),
+  captionPanel = ref(),
+  captionWindow = ref(),
+  floating = ref(false)
 watch(
   () => track.value?.episode.audio,
   () => {
@@ -750,8 +754,22 @@ onBeforeUnmount(() => {
         <a href="https://podcastindex.org/" target="_blank" rel="noopener">Podcast Index</a> و خوراک ناشران
       </footer>
     </main>
+    <CaptionWindow
+      v-if="track"
+      ref="captionWindow"
+      v-model:opened="floating"
+      :title="track.episode.title"
+      :episode="track.episode.audio"
+      :text="captionPanel?.line?.text"
+      :translation="captionPanel?.lineTranslation"
+      :note="captionPanel?.idleNote"
+      :playing="playing"
+      @toggle="toggle"
+      @jump="seek(position + $event)"
+    />
     <SubtitlePanel
       v-if="track"
+      ref="captionPanel"
       :key="track.episode.audio"
       v-model:open="captions"
       :track="track"
@@ -820,6 +838,15 @@ onBeforeUnmount(() => {
           aria-label="متن و زیرنویس"
         >
           <Captions /><span>زیرنویس</span>
+        </button>
+        <button
+          v-if="captionWindow?.kind"
+          :aria-pressed="floating"
+          title="پنجرهٔ شناور"
+          aria-label="پنجرهٔ شناور زیرنویس"
+          @click="captionWindow.toggle()"
+        >
+          <PictureInPicture2 />
         </button>
         <button dir="ltr" aria-label="سرعت پخش" @click="changeSpeed">{{ speed }}×</button
         ><button
