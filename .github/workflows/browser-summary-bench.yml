@@ -1,0 +1,55 @@
+name: Browser summary bench
+on:
+  push:
+    branches: ['bench/browser-summary']
+permissions:
+  contents: read
+jobs:
+  transcripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - run: npm install --no-save --prefix /tmp/b --ignore-scripts mpg123-decoder@1.0.3 && ln -s /tmp/b/node_modules node_modules
+      - run: node bench/summary/transcripts.mjs
+      - uses: actions/upload-artifact@v4
+        with: { name: transcripts, path: out, retention-days: 1 }
+  model:
+    needs: transcripts
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    strategy:
+      fail-fast: false
+      matrix:
+        model:
+          [
+            qwen-0.8b,
+            qwen-2b,
+            gemma4-e2b,
+            gemma3-1b,
+            gemma3-270m,
+            lfm2.5-350m,
+            lfm2.5-1.2b,
+            distilbart,
+          ]
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: '24' }
+      - uses: actions/download-artifact@v4
+        with: { name: transcripts, path: out }
+      - run: npm install --no-save --prefix /tmp/b @huggingface/transformers@4.4.0 mpg123-decoder@1.0.3 && ln -s /tmp/b/node_modules node_modules
+      - run: node bench/summary/run.mjs ${{ matrix.model }}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          {
+            name: 'result-${{ matrix.model }}',
+            path: result,
+            retention-days: 1,
+            if-no-files-found: ignore,
+          }
