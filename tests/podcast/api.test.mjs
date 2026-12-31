@@ -5,7 +5,7 @@ import { directory } from '../../lib/directory.mjs'
 import { makeApi } from '../../lib/api.mjs'
 import { duration, parseFeed, fetchEpisodes } from '../../lib/feed.mjs'
 import { orderEpisodes } from '../../shared/episodes.mjs'
-import { reply, webhookSecret } from '../../lib/bot.mjs'
+import { ownPhone, reply, webhookSecret } from '../../lib/bot.mjs'
 import { featured, genres, lists, normalize } from '../../shared/lists.mjs'
 
 const load = (name) =>
@@ -235,4 +235,39 @@ test('global filters combine with topic, chart rank and text, without duplicatin
     .reply_markup.inline_keyboard.flat()
     .map((key) => new URL(key.web_app.url).searchParams.get('open'))
   for (const path of ['world', 'world/en', 'world/ar', 'list/worldwide']) assert.ok(paths.includes(path))
+})
+test('with a user store the bot asks for the sender’s own number before anything else', async () => {
+  const saved = new Map()
+  const env = {
+    TELEGRAM_BOT_TOKEN: 'test-only',
+    NABUCAST_USERS: { get: async (id) => saved.get(id), put: async (id, phone) => void saved.set(id, phone) },
+  }
+  const secret = await webhookSecret(env.TELEGRAM_BOT_TOKEN)
+  const send = async (message) =>
+    (
+      await api(
+        new Request(host + '/api/telegram', {
+          method: 'POST',
+          headers: { 'X-Telegram-Bot-Api-Secret-Token': secret },
+          body: JSON.stringify({ message }),
+        }),
+        env,
+      )
+    ).json()
+  const base = { ...update('/start').message, from: { id: 123 } }
+  const contact = (user_id, phone_number) => ({ ...base, text: undefined, contact: { user_id, phone_number } })
+  for (const text of ['/start', '/world', 'رادیو راه']) {
+    const asked = await send({ ...base, text })
+    assert.equal(asked.reply_markup.keyboard[0][0].request_contact, true)
+    assert.equal(asked.reply_markup.inline_keyboard, undefined)
+  }
+  // Someone else's card, a card with no account, and a malformed number do not verify.
+  for (const card of [contact(999, '989120000000'), contact(undefined, '989120000000'), contact(base.from.id, 'x')])
+    assert.ok((await send(card)).reply_markup.keyboard)
+  assert.equal(saved.size, 0)
+  const welcome = await send(contact(base.from.id, '989120000000'))
+  assert.ok(welcome.reply_markup.inline_keyboard.length)
+  assert.deepEqual([...saved], [[String(base.from.id), '+989120000000']])
+  assert.ok((await send({ ...base, text: '/world' })).reply_markup.inline_keyboard)
+  assert.equal(ownPhone({ message: { ...contact(base.from.id, '+989120000000'), chat: { id: -5, type: 'group' } } }), null)
 })
