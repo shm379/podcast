@@ -48,6 +48,10 @@ The listener chooses whether the line over the player shows the original, the tr
 
 Desktop Chrome and Edge also open the window when the listener moves to another tab and close it on return. The browser decides: the page must be HTTPS, the episode must be audible, and the listener must allow the site when asked. The caption panel has a switch for this.
 
+## Episode summary
+
+On a computer, a listener can ask for a short summary of the episode once it has a transcript. A separate worker runs [LFM2.5-1.2B](https://huggingface.co/LiquidAI) through [Transformers.js](https://github.com/huggingface/transformers.js) on the device, from a pinned revision (about 800 MB at first use). It needs WebGPU. Phones, tablets and devices that report 4 GB of memory or less do not show it: the smaller LFM2.5-350M got facts wrong in tests. The transcript stays on the device. The model does not read Persian, so TinyTranslate turns such a transcript into English first and the summary into the caption language after. LFM2.5 has its own [LFM Open License 1.0](https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-ONNX/blob/main/LICENSE), which allows commercial use free of charge below 10 million USD of yearly revenue. A summary can contain mistakes.
+
 ## Persian voice
 
 A listener who has captions translated into Persian can have them read aloud. `app/workers/speak.js` runs [Cilla Mini](https://huggingface.co/alitaherimotlagh/cilla-mini-fa-en) in the browser with the [phonon-tts](https://www.npmjs.com/package/phonon-tts) WebAssembly engine, so no text leaves the device. It is off until the listener turns it on. The first use downloads about 40 MB, pinned to one commit, checked by SHA-256 and kept in the browser.

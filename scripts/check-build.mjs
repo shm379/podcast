@@ -26,7 +26,7 @@ assert.equal((await get('/api/telegram')).status, 403)
 const home = await (await get('/api/home')).json()
 assert.ok(home.total > 22000 && home.international > 8000)
 assert.ok((await (await get('/api/search?market=us&language=en')).json()).items[0].rank)
-for (const name of ['transcribe', 'translate', 'speak']) {
+for (const name of ['transcribe', 'translate', 'speak', 'summarize']) {
   const file = readdirSync('.output/public/_nuxt').find((f) => f.startsWith(name + '-') && f.endsWith('.js'))
   assert.ok(file)
   const response = await get('/_nuxt/' + file)
