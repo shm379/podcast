@@ -35,6 +35,7 @@ import {
   Speech,
 } from 'lucide-vue-next'
 import { featured, genres, lists, byList, normalize, fa } from '../shared/lists.mjs'
+import { orderEpisodes } from '../shared/episodes.mjs'
 import { languageName, marketName, popularLanguages, sortedLanguages } from '../shared/languages.mjs'
 const {
   light,
@@ -55,6 +56,7 @@ const {
   onTime,
   onEnd,
   speed,
+  episodeOrder,
   changeSpeed,
   position,
   length,
@@ -149,9 +151,22 @@ const title = computed(
       show: detail.value?.show.title,
     })[route.value] || 'NabuCast',
 )
-const filtered = computed(
-  () => detail.value?.episodes.filter((e) => normalize(e.title).includes(normalize(subquery.value))) || [],
+const ordered = computed(() => orderEpisodes(detail.value?.episodes || [], episodeOrder.value))
+const filtered = computed(() =>
+  ordered.value.filter((e) => normalize(e.title).includes(normalize(subquery.value))),
 )
+// The saved snapshot holds only recent episodes: never offer its first one as the oldest.
+const awaitingOldest = computed(() => expanding.value && episodeOrder.value === 'oldest')
+const episodeStep = 100,
+  episodeLimit = ref(episodeStep)
+watch([episodeOrder, subquery, () => detail.value?.show.id], () => {
+  episodeLimit.value = episodeStep
+})
+// Next and previous follow the order on screen.
+watch(episodeOrder, (order) => {
+  if (track.value && track.value.show.id === detail.value?.show.id)
+    queue.value = orderEpisodes(queue.value, order)
+})
 const libraryRows = computed(() => (route.value === 'saved' ? saved.value : recent.value))
 const isPlaying = (episode) => playing.value && episode.audio === track.value?.episode.audio
 const marked = (episode) => saved.value.some((s) => s.episode.audio === episode.audio)
@@ -652,18 +667,30 @@ onBeforeUnmount(() => {
             <Captions />زیرنویس و ترجمه هنگام پخش خودکار نمایش داده می‌شود. برای تنظیم یا خاموش کردن،
             «زیرنویس» را در پخش‌کننده بزنید.
           </p>
-          <div class="section-title">
-            <h2>قسمت‌های اخیر</h2>
-            <LoaderCircle v-if="expanding" class="spin" /><input
+          <div class="section-title episode-tools">
+            <h2>قسمت‌ها</h2>
+            <LoaderCircle v-if="expanding && !awaitingOldest" class="spin" />
+            <div class="sort">
+              <select v-model="episodeOrder" aria-label="ترتیب قسمت‌ها">
+                <option value="oldest">از قدیمی‌ترین</option>
+                <option value="newest">از جدیدترین</option>
+              </select>
+            </div>
+            <input
               v-model="subquery"
               class="filter"
               placeholder="جست‌وجو در قسمت‌ها"
               aria-label="جست‌وجو در قسمت‌ها"
             />
           </div>
-          <p v-if="!expanding && detail.snapshot" class="muted">فهرست ذخیره‌شدهٔ قسمت‌ها نمایش داده می‌شود.</p>
+          <p v-if="!expanding && !detail.complete" class="muted">
+            فهرست کامل در دسترس نیست و فقط {{ fa(detail.episodes.length) }} قسمت تازه‌تر نمایش داده می‌شود.
+          </p>
+          <div v-if="awaitingOldest" class="empty">
+            <LoaderCircle class="spin" />در حال دریافت همهٔ قسمت‌ها…
+          </div>
           <EpisodeRow
-            v-for="ep in filtered"
+            v-for="ep in awaitingOldest ? [] : filtered.slice(0, episodeLimit)"
             :key="ep.audio"
             :episode="ep"
             :show="detail.show"
@@ -672,7 +699,14 @@ onBeforeUnmount(() => {
             @play="play(detail.show, ep, filtered)"
             @save="bookmark(detail.show, ep)"
           />
-          <p v-if="!filtered.length" class="empty">قسمتی با این نام پیدا نشد.</p>
+          <button
+            v-if="!awaitingOldest && filtered.length > episodeLimit"
+            class="more"
+            @click="episodeLimit += episodeStep"
+          >
+            نمایش بیشتر
+          </button>
+          <p v-if="!awaitingOldest && !filtered.length" class="empty">قسمتی با این نام پیدا نشد.</p>
         </template>
         <div v-else class="empty">
           {{
