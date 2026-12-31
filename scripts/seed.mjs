@@ -11,7 +11,7 @@ for (const id of curated) {
   try {
     const eps = process.argv[2]
       ? parseFeed(fs.readFileSync(process.argv[2] + '/' + id + '.xml', 'utf8'), 12)
-      : (await fetchEpisodes(row)).slice(0, 12)
+      : (await fetchEpisodes(row)).items.slice(0, 12)
     if (eps.length) out[id] = eps
     if (!process.argv[2]) await new Promise((r) => setTimeout(r, 400))
   } catch {

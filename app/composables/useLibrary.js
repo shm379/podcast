@@ -22,7 +22,8 @@ export function useLibrary() {
     saved = stored('saved', []),
     recent = stored('recent', [])
   const light = stored('light', false),
-    speed = stored('speed', 1)
+    speed = stored('speed', 1),
+    episodeOrder = stored('episodeOrder', 'oldest')
   function follow(id) {
     follows.value = follows.value.includes(id)
       ? follows.value.filter((n) => n !== id)
@@ -135,6 +136,7 @@ export function useLibrary() {
     onTime,
     onEnd,
     speed,
+    episodeOrder,
     changeSpeed,
     position,
     length,
