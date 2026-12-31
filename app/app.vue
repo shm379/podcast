@@ -33,6 +33,8 @@ import {
   Captions,
   PictureInPicture2,
   Speech,
+  ChevronUp,
+  ChevronDown,
 } from 'lucide-vue-next'
 import { featured, genres, lists, byList, normalize, fa } from '../shared/lists.mjs'
 import { orderEpisodes } from '../shared/episodes.mjs'
@@ -149,6 +151,7 @@ const title = computed(
       history: 'تاریخچهٔ پخش',
       following: 'دنبال‌شده‌ها',
       show: detail.value?.show.title,
+      privacy: 'حریم خصوصی',
     })[route.value] || 'NabuCast',
 )
 const ordered = computed(() => orderEpisodes(detail.value?.episodes || [], episodeOrder.value))
@@ -178,7 +181,16 @@ const clock = (t) =>
     .slice(t >= 3600 ? 11 : 14, 19)
     .replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d])
 const focus = () => searchInput.value?.focus()
-const homeUrl = 'https://t.me/MojCastFarsiBot'
+const homeUrl = 'https://t.me/NabuCastBot'
+// Shows in other languages whose publishers let the browser read the audio, so captions work.
+const translatedPicks = computed(() =>
+  [731422, 980370, 95585].map((id) => home.value?.items.find((s) => s.id === id)).filter(Boolean),
+)
+// On a phone the player is one row until the listener opens it.
+const wide = ref(false),
+  inTelegram = ref(false)
+const played = computed(() => (length.value ? Math.min(100, (position.value / length.value) * 100) : 0))
+const tap = () => tg?.HapticFeedback?.impactOccurred?.('light')
 const playBusy = ref(null)
 let revision = 0,
   timer,
@@ -368,14 +380,23 @@ onMounted(() => {
   const open = new URL(location.href).searchParams.get('open')
   if (open !== null || location.hash.includes('tgWebApp')) {
     const [section, ...rest] = (open || '').split('/')
-    const path = ['show', 'list', 'genre', 'lists', 'genres', 'world', 'library', 'search'].includes(section)
+    const path = ['show', 'list', 'genre', 'lists', 'genres', 'world', 'library', 'search', 'privacy'].includes(section)
       ? section + '/' + escapePart(rest.join('/').slice(0, 100))
       : ''
     history.replaceState({}, '', location.pathname + '#/' + path)
   }
   if (tg?.platform === 'unknown' || !tg?.isVersionAtLeast?.('6.1')) tg = undefined
+  inTelegram.value = !!tg
+  // A first visit from Telegram starts in the theme of the Telegram app.
+  let chosen
+  try {
+    chosen = localStorage.getItem('mojcast:light')
+  } catch {}
+  if (tg?.colorScheme && chosen === null) light.value = tg.colorScheme === 'light'
   tg?.ready()
   tg?.expand()
+  // Dragging the timeline must not pull the app down.
+  if (tg?.isVersionAtLeast('7.7')) tg.disableVerticalSwipes()
   tg?.BackButton?.onClick(back)
   theme()
   window.addEventListener('hashchange', onHash)
@@ -391,7 +412,7 @@ onBeforeUnmount(() => {
 })
 </script>
 <template>
-  <div :class="['shell', { light, hasPlayer: track }]">
+  <div :class="['shell', { light, hasPlayer: track, widePlayer: wide }]">
     <aside>
       <a class="brand" href="#/"
         ><img src="/mark.svg" alt="" /><bdi dir="ltr">Nabu<span>Cast</span></bdi></a
@@ -426,7 +447,7 @@ onBeforeUnmount(() => {
           ><i />{{ l.title }}</a
         >
       </div>
-      <a class="telegram" :href="homeUrl" target="_blank" rel="noopener"><Send />ربات تلگرام</a>
+      <a v-if="!inTelegram" class="telegram" :href="homeUrl" target="_blank" rel="noopener"><Send />ربات تلگرام</a>
     </aside>
     <main>
       <header>
@@ -454,7 +475,7 @@ onBeforeUnmount(() => {
             <component :is="light ? Moon : Sun" />
           </button>
           <a class="round" href="#/saved" aria-label="نشان‌شده‌ها"><Bookmark /></a>
-          <a :href="homeUrl" class="mobile-telegram" target="_blank" rel="noopener" aria-label="ربات تلگرام"
+          <a v-if="!inTelegram" :href="homeUrl" class="mobile-telegram" target="_blank" rel="noopener" aria-label="ربات تلگرام"
             ><Send
           /></a>
         </div>
@@ -513,6 +534,18 @@ onBeforeUnmount(() => {
           }}</a>
           <a href="#/world">همهٔ زبان‌ها</a>
         </div>
+        <section v-if="translatedPicks.length" class="translated">
+          <div>
+            <h2><Captions />پادکست خارجی، زیرنویس فارسی</h2>
+            <p>متن هر جمله و ترجمهٔ فارسی‌اش هم‌زمان با صدا می‌آید و روی دستگاه خودتان ساخته می‌شود.</p>
+          </div>
+          <div class="try">
+            <button v-for="s in translatedPicks" :key="s.id" :disabled="!!playBusy" @click="latest(s.id)">
+              <LoaderCircle v-if="playBusy === s.id" class="spin" /><Play v-else fill="currentColor" />
+              <span>{{ languageName(s.language) }}<small dir="auto">{{ s.title.split(':')[0] }}</small></span>
+            </button>
+          </div>
+        </section>
         <section v-if="recent.length" class="resume">
           <div class="section-title">
             <h2>ادامهٔ شنیدن</h2>
@@ -636,6 +669,20 @@ onBeforeUnmount(() => {
         >
       </template>
       <Collections v-else-if="route === 'lists'" :items="lists" />
+      <section v-else-if="route === 'privacy'" class="prose">
+        <h2>در سایت</h2>
+        <p>
+          شنیدن به حساب کاربری نیاز ندارد. دنبال‌شده‌ها، نشان‌ها و تاریخچه فقط در همین مرورگر می‌مانند. زیرنویس و
+          ترجمه روی دستگاه خودتان ساخته می‌شود و صدا یا متن برای ما فرستاده نمی‌شود. فایل صوتی مستقیم از سرور ناشر
+          پخش می‌شود، پس ناشر نشانی اینترنتی (IP) شما را می‌بیند.
+        </p>
+        <h2>در ربات تلگرام</h2>
+        <p>
+          ربات شناسهٔ تلگرام، شمارهٔ تلفنی که خودتان با دکمهٔ تلگرام می‌فرستید و زبان انتخابی‌تان را نگه می‌دارد تا
+          حسابتان را بشناسد. این اطلاعات به کسی داده نمی‌شود. ربات عضویت در کانال را فقط بررسی می‌کند و ذخیره
+          نمی‌کند. با فرستادن <bdi dir="ltr">/delete</bdi> به ربات، همهٔ این اطلاعات پاک می‌شود.
+        </p>
+      </section>
       <template v-else-if="route === 'show' && detail">
         <section class="info">
           <Artwork :show="detail.show" />
@@ -758,6 +805,8 @@ onBeforeUnmount(() => {
           <a href="https://cast.nabuxai.com/app/" target="_blank" rel="noopener">استودیوی سازندگان</a>
           <span>·</span>
           <a href="https://cast.nabuxai.com/creators" target="_blank" rel="noopener">پادکست‌های سازندگان</a>
+          <span>·</span>
+          <a href="#/privacy">حریم خصوصی</a>
         </div>
         NabuCast <span>·</span> داده‌ها از
         <a href="https://podcastindex.org/" target="_blank" rel="noopener">Podcast Index</a> و خوراک ناشران
@@ -801,7 +850,12 @@ onBeforeUnmount(() => {
       @error="onError"
       @ended="onEnd"
     />
-    <section v-if="track" class="player" aria-label="پخش‌کننده">
+    <section
+      v-if="track"
+      :class="['player', { wide }]"
+      :style="{ '--played': played + '%' }"
+      aria-label="پخش‌کننده"
+    >
       <a :href="'#/show/' + track.show.id" class="now"
         ><Artwork :show="track.show" />
         <div>
@@ -812,7 +866,7 @@ onBeforeUnmount(() => {
         <div class="controls" dir="ltr">
           <button :disabled="idx <= 0" aria-label="قسمت قبلی" @click="step(-1)"><SkipBack /></button>
           <button aria-label="۱۵ ثانیه عقب" class="jump" @click="seek(position - 15)"><RotateCcw />۱۵</button>
-          <button class="main-play" :aria-label="playing ? 'مکث' : 'پخش'" @click="toggle">
+          <button class="main-play" :aria-label="playing ? 'مکث' : 'پخش'" @click="(tap(), toggle())">
             <LoaderCircle v-if="waiting" class="spin" /><component
               :is="playing ? Pause : Play"
               v-else
@@ -875,7 +929,15 @@ onBeforeUnmount(() => {
           @click="bookmark(track.show, track.episode)"
         >
           <Bookmark :fill="marked(track.episode) ? 'currentColor' : 'none'" /></button
-        ><button aria-label="بستن پخش‌کننده" @click="closePlayer"><X /></button>
+        ><button aria-label="بستن پخش‌کننده" @click="closePlayer"><X /></button
+        ><button
+          class="widen"
+          :aria-expanded="wide"
+          :aria-label="wide ? 'کوچک کردن پخش‌کننده' : 'همهٔ دکمه‌های پخش'"
+          @click="wide = !wide"
+        >
+          <component :is="wide ? ChevronDown : ChevronUp" />
+        </button>
       </div>
     </section>
   </div>

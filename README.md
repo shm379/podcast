@@ -4,7 +4,7 @@ A multilingual podcast directory with a Persian right-to-left interface and Tele
 
 - [Open NabuCast](https://cast.nabuxai.com)
 - [Creator studio](https://cast.nabuxai.com/app/)
-- [Telegram bot](https://t.me/MojCastFarsiBot)
+- [Telegram bot](https://t.me/NabuCastBot)
 
 ## Run
 
