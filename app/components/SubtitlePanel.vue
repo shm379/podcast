@@ -29,6 +29,7 @@ import {
 } from '../../shared/subtitles.mjs'
 import { END, addSpan, insertCue, nextJob, reach } from '../../shared/captions.mjs'
 import { captionsKey, heavyDownload, keepStorage, loadText, removeText, saveText } from '../utils/captions'
+import { viewRows } from '../../shared/caption-view.mjs'
 
 const props = defineProps({
   track: { type: Object, required: true },
@@ -321,6 +322,20 @@ function turnOn() {
   auto.value = 'on'
 }
 const shown = computed(() => settings.on && auto.value !== 'off')
+const { mode: view, auto: autoWindow, opensItself } = useCaptionView()
+const lineTranslation = computed(() => translation(line.value))
+const overlayRows = computed(() => viewRows(view.value, line.value?.text, lineTranslation.value))
+const waitingNote = computed(() =>
+  stage.value === 'speech' ? 'زیرنویس تا چند لحظهٔ دیگر می‌آید…' : 'در حال آماده کردن زیرنویس…',
+)
+// What the floating window says while it has no line to show.
+const idleNote = computed(() => {
+  if (!shown.value) return 'زیرنویس خاموش است'
+  if (cues.value.length) return ''
+  if (issue.value) return issue.value
+  return stage.value ? waitingNote.value : 'زیرنویس این قسمت هنوز آماده نیست'
+})
+defineExpose({ line: computed(() => (shown.value ? line.value : undefined)), lineTranslation, idleNote })
 function toggleCaptions() {
   settings.on = !shown.value
   auto.value = 'on'
@@ -629,16 +644,14 @@ onBeforeUnmount(() => {
     @click="open = true"
     aria-label="باز کردن متن هم‌زمان"
   >
-    <bdi dir="auto">{{ line.text }}</bdi><bdi v-if="translation(line)" dir="auto">{{
-      translation(line)
-    }}</bdi>
+    <bdi v-for="(row, i) in overlayRows" :key="i" dir="auto">{{ row.text }}</bdi>
   </button>
   <button
     v-else-if="shown && !open && playing && stage && !cues.length"
     class="subtitle-live"
     @click="open = true"
   >
-    <bdi>{{ stage === 'speech' ? 'زیرنویس تا چند لحظهٔ دیگر می‌آید…' : 'در حال آماده کردن زیرنویس…' }}</bdi>
+    <bdi>{{ waitingNote }}</bdi>
   </button>
   <dialog
     ref="dialog"
@@ -673,6 +686,12 @@ onBeforeUnmount(() => {
             </select>
           </div>
         </template>
+      </div>
+      <div class="sub-bar">
+        <CaptionViewPicker />
+        <label v-if="opensItself" class="sub-check"
+          ><input type="checkbox" v-model="autoWindow" />با رفتن به تب دیگر پنجرهٔ شناور باز شود</label
+        >
       </div>
       <div v-if="!cues.length || advanced" class="sub-settings">
         <p>

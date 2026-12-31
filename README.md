@@ -42,6 +42,12 @@ The first English episode with Persian translation downloads about 84 MB of mode
 
 The [Chrome Translator API](https://developer.chrome.com/docs/ai/translator-api) can be chosen instead. It also stands in where TinyTranslate lacks a language or cannot run and Chrome already has the pair. Everything runs on the device. Opening an external Google Translate link sends only the selected line and language codes to Google. Local audio and transcripts have no server upload endpoint. Some webviews lack the required APIs. Use an up-to-date standalone browser if necessary.
 
+## Floating captions
+
+The listener chooses whether the line over the player shows the original, the translation or both. The same choice drives a floating window that stays above other tabs and programs. Desktop Chrome, Edge and Firefox 151 or later use [Document Picture-in-Picture](https://developer.mozilla.org/docs/Web/API/Document_Picture-in-Picture_API) with playback buttons. Safari and Chrome on Android paint the line on a canvas and show it as an ordinary picture-in-picture video. In-app browsers and Firefox on Android have neither, so the button is hidden and the line stays over the player.
+
+Desktop Chrome and Edge also open the window when the listener moves to another tab and close it on return. The browser decides: the page must be HTTPS, the episode must be audible, and the listener must allow the site when asked. The caption panel has a switch for this.
+
 ## Directory and media
 
 Data comes from the [Podcast Index public datasets](https://github.com/Podcastindex-org/web-ui/blob/master/server/data/public_datasets.json) and publisher RSS feeds. The bundled directory was generated from the 26 December 2026 snapshot. Language tags and categories are publisher-supplied, with additional topic rules and editorial adjustments. It is an index, not a guarantee of complete coverage or availability.
