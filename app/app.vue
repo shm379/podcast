@@ -198,8 +198,9 @@ const clock = (seconds) =>
 const focus = () => searchInput.value?.focus()
 const homeUrl = 'https://t.me/NabuCastBot'
 // Shows in other languages whose publishers let the browser read the audio, so captions work.
+// They speak clearly and are not news: a wrong word in a machine translation must do no harm here.
 const translatedPicks = computed(() =>
-  shelf([731422, 980370, 95585, 634274, 4059359])
+  shelf([3440558, 980370, 95585, 634274, 4059359])
     .filter((s) => s.language !== lang.value)
     .slice(0, 3),
 )
