@@ -4,7 +4,8 @@ For each episode: the speech becomes text (Whisper large-v3-turbo), a local lang
 short summary in every language of the site, and short passages get vectors for the search. Nothing
 is sent to an outside service. Run it again at any time: finished episodes are skipped.
 
-    python pipeline.py run --hours 4     work through the plan, newest episodes first
+    python pipeline.py run --until 7     work through the plan until 7 in the morning, newest episodes first
+    python pipeline.py run --first       the first large run, for the time after the next start of the computer
     python pipeline.py show 744021 -n 3  only the latest episodes of one show
     python pipeline.py push              send what is ready and was not sent yet
 """
@@ -43,12 +44,14 @@ BATCH = 8  # episodes per round: speech, then summaries, then vectors, so one mo
 OUT, WORK, LOGS, MODELS = (HOME / name for name in ("out", "work", "logs", "models"))
 LLM = MODELS / "llm" / "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf"
 PORT = 18231
+CPU = os.environ.get("NABUCAST_CPU") == "1"  # slow, for trying a change without a graphics card
 QUIET = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no black windows on the desktop
 
 
 def log(*parts):
     line = time.strftime("%Y-%m-%d %H:%M:%S ") + " ".join(str(p) for p in parts)
-    print(line, flush=True)
+    if sys.stdout:  # there is none when Windows runs this without a window
+        print(line, flush=True)
     with open(LOGS / "pipeline.log", "a", encoding="utf-8") as f:
         f.write(line + "\n")
 
@@ -150,10 +153,12 @@ def download(url, path):
 
 @contextlib.contextmanager
 def ears():
-    cuda()
+    if not CPU:
+        cuda()
     from faster_whisper import BatchedInferencePipeline, WhisperModel
 
-    model = WhisperModel(str(MODELS / "whisper-turbo"), device="cuda", compute_type="int8_float16")
+    model = WhisperModel(str(MODELS / "whisper-turbo"), device="cpu" if CPU else "cuda",
+                         compute_type="int8" if CPU else "int8_float16")
     try:
         yield BatchedInferencePipeline(model)
     finally:
@@ -207,10 +212,10 @@ SCHEMA = {
 
 @contextlib.contextmanager
 def writer():
-    server = HOME / "bin" / "llama" / "llama-server.exe"
+    server = next((HOME / "bin").rglob("llama-server.exe" if os.name == "nt" else "llama-server"))
     with open(LOGS / "llama.log", "w") as out:
         process = subprocess.Popen(
-            [server, "-m", LLM, "--host", "127.0.0.1", "--port", str(PORT), "-ngl", "99", "-c", "20480",
+            [server, "-m", LLM, "--host", "127.0.0.1", "--port", str(PORT), "-ngl", "0" if CPU else "99", "-c", "20480",
              "-np", "1", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--jinja", "--no-webui"],
             stdout=out, stderr=out, creationflags=QUIET,
         )
@@ -345,7 +350,7 @@ def rounds(todo, until):
         if len(batch) == BATCH:
             yield batch
             batch = []
-            if time.time() > until:
+            if time.time() > until or not room():
                 return
     if batch:
         yield batch
@@ -421,7 +426,7 @@ def push():
     mark = HOME / "pushed.txt"
     sent = set(mark.read_text().split()) if mark.exists() else set()
     fresh = [p for p in OUT.glob("*/*.json") if p.stem not in sent]
-    if not fresh:
+    if not fresh or HOST == "none":
         return
     names = [f"{p.parent.name}/{p.stem}{end}" for p in fresh for end in (".bin", ".json")]
     pack = WORK / "push.tar"
@@ -440,14 +445,46 @@ def push():
     log("sent", len(fresh), "episodes")
 
 
+def room():
+    """Whether the computer has memory to spare. Its owner's programs come first, so this waits if not."""
+    if os.name != "nt" or CPU:
+        return True
+    import ctypes
+
+    class Status(ctypes.Structure):
+        _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong)] + [
+            (name, ctypes.c_ulonglong) for name in ("total", "free", "total_page", "free_page", "a", "b", "c")]
+
+    status = Status(length=ctypes.sizeof(Status))
+    ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
+    graphics = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                              capture_output=True, text=True, creationflags=QUIET).stdout
+    free, page, card = status.free / 2**30, status.free_page / 2**30, int(graphics.split()[0] or 0) / 1024
+    log(f"free memory {free:.1f} GB, to hand out {page:.1f} GB, graphics card {card:.1f} GB")
+    return free > 3 and page > 9 and card > 5
+
+
+def modest():
+    """Other programs go before this one."""
+    if os.name == "nt":
+        import ctypes
+
+        ctypes.windll.kernel32.SetPriorityClass(ctypes.windll.kernel32.GetCurrentProcess(), 0x4000)
+
+
 @contextlib.contextmanager
 def alone():
     """One run at a time. A lock left by a crash is free again, since the system drops it."""
-    import msvcrt
-
     with open(HOME / "lock", "w") as f:
         try:
-            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             log("another run is at work")
             sys.exit(0)
@@ -459,6 +496,8 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run")
     run.add_argument("--hours", type=float, default=4)
+    run.add_argument("--until", type=float, help="hour of the day to stop at")
+    run.add_argument("--first", action="store_true", help="only while the library is still small")
     one = commands.add_parser("show")
     one.add_argument("id", type=int)
     one.add_argument("-n", type=int, default=1)
@@ -466,6 +505,7 @@ def main():
     args = parser.parse_args()
     for folder in (OUT, WORK, LOGS):
         folder.mkdir(parents=True, exist_ok=True)
+    modest()
     with alone():
         try:
             if args.command == "push":
@@ -474,8 +514,16 @@ def main():
                 data = get(f"shows/{args.id}")
                 items = [(data["show"], e) for e in data["episodes"][: args.n]]
                 return work(waiting(items), time.time() + 86400)
-            log("run for", args.hours, "hours")
-            log("finished with", work(waiting(plan()), time.time() + args.hours * 3600), "episodes")
+            if args.first and sum(1 for _ in OUT.glob("*/*.json")) >= 200:
+                return
+            if not room():
+                return log("not now: the computer needs its memory for other programs")
+            until = time.time() + args.hours * 3600
+            if args.until is not None:
+                now = time.localtime()
+                until = time.time() + (args.until - now.tm_hour - now.tm_min / 60) % 24 * 3600
+            log("run until", time.strftime("%H:%M", time.localtime(until)))
+            log("finished with", work(waiting(plan()), until), "episodes")
         except Exception:
             log("stopped:", traceback.format_exc()[-1500:])
             sys.exit(1)

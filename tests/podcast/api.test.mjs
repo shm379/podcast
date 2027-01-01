@@ -68,6 +68,16 @@ test('search matches Arabic characters and both digit sets, including inside a c
   assert.ok(a.items.at(-1).last >= b.items[0].last)
   assert.ok(!b.items.some((i) => a.items.some((j) => j.id === i.id)))
 })
+test('every language has playlists of its own shows by topic', async () => {
+  const home = await (await get('home?lang=es')).json()
+  assert.ok(home.playlists.length >= 8)
+  for (const { slug, size } of home.playlists) {
+    const found = await (await get('search?limit=48&list=' + slug)).json()
+    assert.equal(found.total, size)
+    assert.ok(found.items.every((s) => s.language === 'es' && s.genre === slug.slice(3) && !s.explicit))
+  }
+  assert.equal((await (await get('search?list=es-nothing')).json()).total, 0)
+})
 test('HTTP directory, offline detail and music fallback', async () => {
   const home = await (await get('home')).json()
   assert.equal(home.total, catalog.length)

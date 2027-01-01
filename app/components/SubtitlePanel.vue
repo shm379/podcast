@@ -338,16 +338,18 @@ const idleNote = computed(() => {
   if (issue.value) return issue.value
   return stage.value ? waitingNote.value : t('idleNotReady')
 })
-const voice = usePersianVoice({
+const voice = useDubbing({
   cues,
   read: (cue) => cue.tr?.[target.value],
   time: () => props.position - offset.value,
   playing: () => props.playing,
   rate: () => props.speed,
-  wanted: computed(() => shown.value && wanted.value && target.value === 'fa'),
+  wanted: computed(() => shown.value && wanted.value),
+  language: target,
 })
 const { on: voiceOn, name: voiceName, loading: voiceLoading, megabytes: voiceMB } = voice
 const { issue: voiceIssue, slow: voiceSlow, available: voiceAvailable } = voice
+const { loud: voiceLoud, under: voiceUnder, choices: voiceChoices, byDevice: voiceByDevice } = voice
 defineExpose({
   line: computed(() => (shown.value ? line.value : undefined)),
   lineTranslation,
@@ -356,6 +358,8 @@ defineExpose({
     available: voiceAvailable.value,
     on: voiceOn.value,
     loading: voiceLoading.value,
+    loud: voiceLoud.value,
+    setLoud: (value) => (voiceLoud.value = value),
     toggle: voice.toggle,
   })),
 })
@@ -728,16 +732,27 @@ onBeforeUnmount(() => {
           </button>
           <div class="sort">
             <select v-model="voiceName" :aria-label="t('speaker')">
-              <option v-for="[id, label] in voice.voices" :key="id" :value="id">{{ t(label) }}</option>
+              <option v-for="[id, label] in voiceChoices" :key="id" :value="id">{{ label }}</option>
             </select>
           </div>
           <span v-if="voiceMB" role="status">{{ t('voiceProgress', { n: num(voiceMB) }) }}</span>
         </div>
+        <div class="sub-levels">
+          <label
+            ><span>{{ t('voiceVolume') }}<output>{{ percent(Math.round(voiceLoud * 100)) || num(0) }}</output></span
+            ><input v-model.number="voiceLoud" type="range" min="0" max="2" step="0.05"
+          /></label>
+          <label
+            ><span>{{ t('originalVolume') }}<output>{{ percent(Math.round(voiceUnder * 100)) || num(0) }}</output></span
+            ><input v-model.number="voiceUnder" type="range" min="0" max="0.6" step="0.02"
+          /></label>
+        </div>
         <p v-if="voiceIssue" class="sub-error" role="alert">{{ voiceIssue }}</p>
-        <p v-if="voiceSlow" class="muted" role="status">
+        <p v-if="voiceSlow && !voiceByDevice" class="muted" role="status">
           {{ t('voiceSlow') }}
         </p>
-        <small
+        <small v-if="voiceByDevice">{{ t('voiceAboutDevice') }}</small>
+        <small v-else
           >{{ t('voiceAbout') }}
           <a
             href="https://huggingface.co/alitaherimotlagh/cilla-mini-fa-en"

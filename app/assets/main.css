@@ -1989,3 +1989,239 @@ body:has(.subtitle-dialog[open]) {
 .side-group i {
   flex: none;
 }
+/* What an episode is about: one line in the list, the whole text on demand. */
+.episode {
+  flex-wrap: wrap;
+}
+.episode-name {
+  min-width: 0;
+}
+.about {
+  flex: 0 0 100%;
+  margin-top: -8px;
+  min-width: 0;
+}
+.about-line {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  font-size: 0.9rem;
+  color: var(--muted);
+  text-align: start;
+}
+.about-line:hover {
+  color: var(--ink);
+}
+.about-line span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.about-line svg {
+  flex: none;
+  width: 16px;
+}
+.about-line svg:first-child:not(:last-child) {
+  color: var(--accent);
+}
+.about-line .up {
+  transform: rotate(180deg);
+}
+.about-text {
+  display: grid;
+  gap: 10px;
+  max-width: 72ch;
+  padding: 4px 0 8px;
+  font-size: 0.95rem;
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+}
+.about-text > * {
+  justify-self: start;
+}
+.about-text ul {
+  padding-inline-start: 20px;
+  list-style: disc;
+}
+.about-text li + li {
+  margin-top: 4px;
+}
+.about-text h4 {
+  margin-top: 6px;
+  font-size: 0.92rem;
+}
+.about-text small,
+.about-notes {
+  color: var(--muted);
+}
+.about-text button,
+.chip {
+  gap: 8px;
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  background: var(--panel);
+  font-size: 0.88rem;
+}
+.about-text button svg,
+.chip svg {
+  width: 16px;
+}
+.about-topics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.about-topics bdi {
+  padding: 1px 11px;
+  border-radius: 99px;
+  background: var(--soft);
+  font-size: 0.84rem;
+}
+/* Search inside the episodes. */
+.inside {
+  display: grid;
+  gap: 18px;
+}
+.inside .search,
+.inside-card .search {
+  order: 0;
+  width: 100%;
+  min-height: 52px;
+  padding-inline-end: 6px;
+}
+.inside .search input,
+.inside-card .search input {
+  min-width: 0;
+}
+.inside-card .search {
+  flex: none;
+}
+@media (min-width: 1281px) {
+  .inside-card .search {
+    flex: 0 1 430px;
+  }
+}
+.inside-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.inside-scope > span {
+  color: var(--muted);
+}
+.inside-scope .sort {
+  min-height: 38px;
+}
+.inside-scope select {
+  max-width: 220px;
+  padding-block: 6px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 260px;
+}
+.chip.on {
+  border-color: var(--accent);
+}
+.chip bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.inside-hit {
+  display: flex;
+  gap: 16px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--line);
+}
+.inside-hit .artwork {
+  width: 72px;
+  border-radius: 12px;
+  flex: none;
+}
+.inside-hit .artwork span {
+  display: none;
+}
+.inside-hit > div {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.inside-hit small {
+  color: var(--muted);
+}
+.inside-hit p {
+  font-size: 0.94rem;
+  line-height: 1.8;
+}
+.inside-place {
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--soft);
+  text-align: start;
+}
+.inside-place > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+.inside-place svg {
+  width: 13px;
+}
+.inside-place q {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.88rem;
+  line-height: 1.75;
+  color: var(--muted);
+  quotes: none;
+}
+/* Loudness of the dubbing voice and of the original under it. */
+.sub-levels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 10px 22px;
+}
+.sub-levels span {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.9rem;
+}
+.sub-levels input,
+.voice-level {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.voice-level {
+  max-width: 84px;
+}
+@media (max-width: 730px) {
+  .player:not(.wide) .voice-level {
+    display: none;
+  }
+  .about {
+    margin-top: -4px;
+  }
+  .inside-hit .artwork {
+    width: 52px;
+  }
+  .inside-hit {
+    gap: 12px;
+  }
+}

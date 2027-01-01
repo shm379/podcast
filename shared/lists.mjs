@@ -183,6 +183,17 @@ export const lists = [
   ],
 ].map(([slug, title, icon, color, ids]) => ({ slug, title, icon, color, ids }))
 export const byList = (slug) => lists.find((l) => l.slug === slug)
+// Every language also has a playlist for each of its larger topics, such as `es-history`.
+export function topicList(slug = '') {
+  const [, language, genre] = /^([a-z]{2})-([a-z]+)$/.exec(slug) || []
+  return genres[genre] ? { slug, language, genre, ...looks[genre] } : undefined
+}
+const looks = Object.fromEntries(
+  `stories MoonStar violet|history Landmark orange|mind Leaf mint|books BookOpen cherry|society MessagesSquare blue|science Lightbulb mint|crime Fingerprint cherry|tech Cpu blue|biz BriefcaseBusiness orange|film Clapperboard violet|sport Trophy mint|fun Smile cherry|kids ToyBrick orange|travel Route blue|arts Orbit violet|learn Lightbulb orange|news Orbit blue|music Headphones violet|language BookOpen mint|belief MoonStar blue|leisure Smile mint|other Headphones orange`
+    .split('|')
+    .map((row) => row.split(' '))
+    .map(([genre, icon, color]) => [genre, { icon, color }]),
+)
 export function normalize(value = '') {
   return value
     .toLowerCase()

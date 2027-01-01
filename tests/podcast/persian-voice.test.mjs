@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { numberWords, speechText } from '../../shared/persian-speech.mjs'
 import { tokenizerJson } from '../../shared/cilla.mjs'
-import { faster, pace, sampleRate, trim, voiceQueue } from '../../shared/voice-queue.mjs'
+import { faster, level, pace, sampleRate, trim, voiceQueue } from '../../shared/voice-queue.mjs'
 
 test('numbers, money, symbols and Latin names become words the voice can read', () => {
   assert.equal(numberWords('1984'), 'هزار و نهصد و هشتاد و چهار')
@@ -114,4 +114,16 @@ test('a long line is said faster without changing its pitch', () => {
   const padded = new Float32Array(sampleRate * 2)
   padded.set(tone.subarray(0, sampleRate), sampleRate / 2)
   assert.ok(Math.abs(trim(padded).length / sampleRate - 1.08) < 0.02)
+})
+
+test('every line gets the same loudness, without clipping hard or raising silence', () => {
+  const tone = (size) => Float32Array.from({ length: 4800 }, (_, i) => size * Math.sin(i / 7))
+  const loudness = (pcm) => Math.sqrt(pcm.reduce((a, x) => a + x * x, 0) / pcm.length)
+  for (const size of [0.06, 0.2, 0.9]) assert.ok(Math.abs(loudness(level(tone(size))) - 0.16) < 0.01)
+  const silence = new Float32Array(100).fill(0.001)
+  assert.equal(level(silence), silence)
+  // One loud click must not be pushed far over full volume.
+  const click = tone(0.05)
+  click[10] = 1
+  assert.ok(Math.max(...level(click)) <= 1.4001)
 })

@@ -35,8 +35,9 @@ import {
   Speech,
   ChevronUp,
   ChevronDown,
+  ScanSearch,
 } from 'lucide-vue-next'
-import { featured, genres, genreName, lists, listsFor, listTitle, byList, normalize } from '../shared/lists.mjs'
+import { featured, genres, genreName, lists, listsFor, listTitle, byList, normalize, topicList } from '../shared/lists.mjs'
 import { interfaceLanguages } from '../shared/interface.mjs'
 import { orderEpisodes } from '../shared/episodes.mjs'
 import { popularLanguages } from '../shared/languages.mjs'
@@ -109,6 +110,33 @@ const globalPicks = computed(() =>
     .slice(0, 6),
 )
 const collections = computed(() => listsFor(lang.value))
+const playlists = computed(() => (home.value?.playlists || []).map((l) => ({ ...topicList(l.slug), ...l })))
+// The newest episode of each podcast in one language that has been written down, as one playlist.
+const { ready: insideReady, inScope, toggleScope, keep: keepInsight } = useInsights()
+const mix = shallowRef([])
+async function loadMix() {
+  const spoken = (route.value === 'mix' && param.value) || lang.value
+  if (!insideReady.value || !['', 'mix'].includes(route.value)) return
+  try {
+    const { episodes } = await library('recent', { lang: lang.value, spoken })
+    const shows = episodes.length ? await api('saved?ids=' + episodes.map((e) => e.show).join(',')) : []
+    if (spoken !== ((route.value === 'mix' && param.value) || lang.value)) return
+    episodes.forEach(keepInsight)
+    mix.value = episodes
+      .map((episode) => ({ episode: { ...episode, show: undefined }, show: shows.find((s) => s.id === episode.show) }))
+      .filter((row) => row.show)
+  } catch {
+    mix.value = []
+  }
+}
+const playMix = (row = mix.value[0]) =>
+  play(row.show, row.episode, mix.value.map(({ show, episode }) => ({ ...episode, show })))
+const ask = (question) => go('inside/' + escapePart(question.trim()))
+function playAt(show, episode, at) {
+  if (track.value?.episode.audio !== episode.audio) play(show, { ...episode, show: undefined })
+  else if (audio.value.paused) toggle()
+  seek(at)
+}
 const strip = computed(() => [...new Set([lang.value, ...popularLanguages, 'fa'])])
 const worldLanguage = ref(''),
   market = ref(''),
@@ -128,14 +156,14 @@ watch(
     captions.value = false
   },
 )
-// The original stays audible under the Persian voice. iPhones ignore the volume, so it is muted there.
+// The original stays audible under the dubbing voice. iPhones ignore the volume, so it is muted there.
 const voice = computed(() => captionPanel.value?.voice)
-function duck(speaking) {
+const { speaking, under } = useVoiceSpeaking()
+watch([speaking, under], () => {
   if (!audio.value) return
-  audio.value.volume = speaking ? 0.18 : 1
-  audio.value.muted = speaking && audio.value.volume > 0.5
-}
-watch(useVoiceSpeaking(), duck)
+  audio.value.volume = speaking.value ? under.value : 1
+  audio.value.muted = speaking.value && audio.value.volume > 0.65
+})
 const route = ref(''),
   param = ref(''),
   query = ref(''),
@@ -150,6 +178,7 @@ const loading = ref(false),
   detail = shallowRef(),
   expanding = ref(false)
 const activeList = computed(() => byList(param.value))
+const activeTopic = computed(() => topicList(param.value))
 const genreKeys = Object.keys(genres)
 const title = computed(
   () =>
@@ -158,7 +187,11 @@ const title = computed(
       genres: t('genres'),
       lists: t('listsTitle'),
       genre: genreName(param.value, lang.value),
-      list: activeList.value && listTitle(activeList.value, lang.value),
+      list: activeTopic.value
+        ? genreName(activeTopic.value.genre, lang.value) + ' · ' + languageName(activeTopic.value.language)
+        : activeList.value && listTitle(activeList.value, lang.value),
+      inside: t('insideTitle'),
+      mix: t('mixTitle', { language: languageName(param.value || lang.value) }),
       search: query.value ? t('results') : t('allPodcasts'),
       library: t('library'),
       saved: t('saved'),
@@ -168,6 +201,13 @@ const title = computed(
       privacy: t('privacy'),
     })[route.value] || 'NabuCast',
 )
+const { find: findInsight } = useInsights()
+const hasInsight = computed(() => detail.value?.episodes.some((e) => findInsight(detail.value.show, e)))
+function insideShow() {
+  const { id, title: name } = detail.value.show
+  if (!inScope(id)) toggleScope({ id, kind: 'show', name })
+  go('inside')
+}
 const ordered = computed(() => orderEpisodes(detail.value?.episodes || [], episodeOrder.value))
 const filtered = computed(() =>
   ordered.value.filter((e) => normalize(e.title).includes(normalize(subquery.value))),
@@ -320,6 +360,7 @@ function navigate() {
   worldGenre.value = ''
   market.value = ''
   subquery.value = ''
+  loadMix()
   sort.value = 'popular'
   window.scrollTo(0, 0)
   if (route.value) tg?.BackButton?.show()
@@ -389,6 +430,7 @@ function theme() {
   tg.setBackgroundColor(color)
 }
 watch(light, theme)
+watch(insideReady, loadMix)
 watch(lang, () => {
   hero.value = 0
   init()
@@ -408,7 +450,7 @@ onMounted(() => {
   const open = new URL(location.href).searchParams.get('open')
   if (open !== null || location.hash.includes('tgWebApp')) {
     const [section, ...rest] = (open || '').split('/')
-    const path = ['show', 'list', 'genre', 'lists', 'genres', 'world', 'library', 'search', 'privacy'].includes(section)
+    const path = ['show', 'list', 'genre', 'lists', 'genres', 'world', 'library', 'search', 'privacy', 'inside', 'mix'].includes(section)
       ? section + '/' + escapePart(rest.join('/').slice(0, 100))
       : ''
     history.replaceState({}, '', location.pathname + '#/' + path)
@@ -584,6 +626,26 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </section>
+        <section v-if="insideReady" class="translated inside-card">
+          <div>
+            <h2><ScanSearch />{{ t('insideTitle') }}</h2>
+            <p>{{ t('insideText') }}</p>
+          </div>
+          <form class="search" @submit.prevent="ask($event.target.elements.question.value)">
+            <input
+              name="question"
+              type="text"
+              inputmode="search"
+              minlength="2"
+              maxlength="100"
+              required
+              dir="auto"
+              :aria-label="t('insideTitle')"
+              :placeholder="t('insidePlaceholder')"
+            />
+            <button class="primary">{{ t('insideGo') }}</button>
+          </form>
+        </section>
         <section v-if="recent.length" class="resume">
           <div class="section-title">
             <h2>{{ t('resume') }}</h2>
@@ -609,6 +671,29 @@ onBeforeUnmount(() => {
           {{ t('loadFailed') }}<button @click="init">{{ t('retry') }}</button>
         </div>
         <div v-else class="shows skeleton"><span v-for="n in 6" :key="n" /></div>
+        <template v-if="mix.length > 2">
+          <div class="section-title">
+            <h2>{{ t('mixTitle', { language: languageName(lang) }) }}</h2>
+            <a :href="'#/mix/' + lang">{{ t('seeAll') }}</a>
+          </div>
+          <EpisodeRow
+            v-for="r in mix.slice(0, 3)"
+            :key="r.episode.audio"
+            v-bind="r"
+            with-cover
+            :is-playing="isPlaying(r.episode)"
+            :starred="marked(r.episode)"
+            @play="playMix(r)"
+            @save="bookmark(r.show, r.episode)"
+          />
+        </template>
+        <template v-if="playlists.length">
+          <div class="section-title">
+            <h2>{{ t('playlists', { language: languageName(lang) }) }}</h2>
+            <a href="#/lists">{{ t('seeAll') }}</a>
+          </div>
+          <Collections :items="playlists.slice(0, 8)" />
+        </template>
         <template v-if="home">
           <div class="section-title">
             <h2>{{ t('worldPicks') }}</h2>
@@ -632,9 +717,14 @@ onBeforeUnmount(() => {
       <div v-else-if="route !== 'show'" class="page-title">
         <div>
           <h1>{{ title }}</h1>
-          <small v-if="route === 'list' && activeList">{{ t('picked', { n: num(activeList.ids.length) }) }}</small>
+          <small v-if="route === 'mix'">{{ t('mixText') }}</small>
+          <small v-else-if="route === 'list' && activeTopic && !loading">{{ t('podcasts', { n: num(total) }) }}</small>
+          <small v-else-if="route === 'list' && activeList">{{ t('picked', { n: num(activeList.ids.length) }) }}</small>
           <small v-else-if="browse && !loading">{{ t('podcasts', { n: num(total) }) }}</small>
         </div>
+ <button v-if="route === 'mix' && mix.length" class="primary" @click="playMix()">
+          <Play fill="currentColor" />{{ t('playAll') }}
+        </button>
         <div v-if="browse" class="sort">
           <select v-model="sort" :aria-label="t('sort')" @change="refresh()">
             <option value="popular">{{ t('suggested') }}</option>
@@ -708,12 +798,34 @@ onBeforeUnmount(() => {
           >{{ t('browseAll') }} <span v-if="home">({{ num(home.total) }})</span></a
         >
       </template>
-      <Collections v-else-if="route === 'lists'" :items="collections" />
+      <template v-else-if="route === 'lists'">
+        <Collections :items="collections" />
+        <div class="section-title">
+          <h2>{{ t('playlists', { language: languageName(lang) }) }}</h2>
+          <a v-if="insideReady" :href="'#/mix/' + lang">{{ t('mixTitle', { language: languageName(lang) }) }}</a>
+        </div>
+        <Collections :items="playlists" />
+      </template>
+      <InsideSearch v-else-if="route === 'inside'" :question="param" @ask="ask" @play="playAt" />
+      <template v-else-if="route === 'mix'">
+        <EpisodeRow
+          v-for="r in mix"
+          :key="r.episode.audio"
+          v-bind="r"
+          with-cover
+          :is-playing="isPlaying(r.episode)"
+          :starred="marked(r.episode)"
+          @play="playMix(r)"
+          @save="bookmark(r.show, r.episode)"
+        />
+        <p v-if="!mix.length" class="empty">{{ t('nothing') }}</p>
+      </template>
       <section v-else-if="route === 'privacy'" class="prose">
         <h2>{{ t('siteHead') }}</h2>
         <p>
           {{ t('sitePrivacy') }}
         </p>
+        <p>{{ t('insideTitle') }}: {{ t('insidePrivacy') }}</p>
         <h2>{{ t('botHead') }}</h2>
         <p>
           {{ t('botPrivacy') }}
@@ -738,6 +850,13 @@ onBeforeUnmount(() => {
                 <Check v-if="follows.includes(detail.show.id)" /><Plus v-else />{{
                   follows.includes(detail.show.id) ? t('followingShow') : t('follow')
                 }}
+              </button>
+              <button
+                v-if="insideReady && hasInsight"
+                :aria-pressed="inScope(detail.show.id)"
+                @click="insideShow"
+              >
+                <ScanSearch />{{ t('inShow') }}
               </button>
               <a :href="detail.show.link" target="_blank" rel="noopener noreferrer"
                 ><ExternalLink />{{ t('showPage') }}</a
@@ -948,6 +1067,18 @@ onBeforeUnmount(() => {
         >
           <LoaderCircle v-if="voice.loading" class="spin" /><Speech v-else />
         </button>
+        <input
+          v-if="voice?.on"
+          class="voice-level"
+          type="range"
+          min="0"
+          max="2"
+          step="0.05"
+          :value="voice.loud"
+          :title="t('voiceVolume')"
+          :aria-label="t('voiceVolume')"
+          @input="voice.setLoud(+$event.target.value)"
+        />
         <button
           v-if="captionWindow?.kind"
           :aria-pressed="floating"
