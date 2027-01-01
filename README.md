@@ -71,7 +71,7 @@ Desktop Chrome and Edge also open the window when the listener moves to another 
 
 On an RTX 3070 an episode of 21 minutes takes about 80 seconds, so a night covers some 200 episodes. The whole directory has 2.9 million, which one computer would need years for: `SHOWS`, `DEPTH` and `SKIPPED` at the top of the file decide what is taken. News, music and recitations are left out.
 
-Set it up on Windows with `library\install.ps1` (needs git, uv, ffmpeg and an SSH entry named `nabux`). It adds two scheduled tasks: one for every night and one that fills the library once after the next start of the computer. A run begins only when 7 GB of memory can still be handed out, so it never pushes other programs out. The log is `logs\pipeline.log`.
+Set it up on Windows with `library\install.ps1` (needs git, uv, ffmpeg and an SSH entry named `nabux`). It adds two scheduled tasks: one for every night and one that fills the library once after the next start of the computer. A run begins only when 7 GB of memory can still be handed out, so it does not push other programs out, and it stops itself when less than 1.5 GB is left. Finished texts wait for the next run. The log is `logs\pipeline.log`.
 
 `library/server.py` serves `/api/library/`: summaries, the newest episodes and the search. It needs no database: all vectors stay in memory (about 50 KB for an episode). Full transcripts are the publishers' words. They stay on the server, and an answer shows only a short piece with the minute it was said. Questions are not logged. The site opens the search once 20 episodes are there.
 
