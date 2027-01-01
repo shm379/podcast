@@ -411,6 +411,14 @@ test('the bot asks for the channel first, then the number, and /delete starts ov
   broken = 'Bad Request: user not found'
   assert.ok((await say('/start')).reply_markup.inline_keyboard[1][0].callback_data)
   assert.equal(await post({ message: { chat: { id: -1, type: 'group' }, from, text: '/start' } }), null)
+  // Without a user store, the button beside the text field still follows the language just picked.
+  delete env.NABUCAST_USERS
+  broken = null
+  status = 'member'
+  await say('فارسی')
+  assert.match(called('setChatMenuButton').menu_button.web_app.url, /\?lang=fa$/)
+  await press('lang:ar')
+  assert.match(called('setChatMenuButton').menu_button.web_app.url, /\?lang=ar$/)
 })
 test('the steps before the menu exist in all eight languages', () => {
   for (const code of botLanguages) {
