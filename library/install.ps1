@@ -26,5 +26,7 @@ $night = New-ScheduledTaskTrigger -Daily -At ([datetime]::Today.AddHours($Hour).
 $night.Repetition = (New-ScheduledTaskTrigger -Once -At 0 -RepetitionInterval (New-TimeSpan -Hours 1) -RepetitionDuration (New-TimeSpan -Hours ($Until - $Hour - 1))).Repetition
 Add-Task 'NabuCast Library' "run --until $Until" $night 'Writes new podcast episodes down at night: text, summaries, search. Log: logs\pipeline.log'
 $start = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERDOMAIN\$env:USERNAME"; $start.Delay = 'PT12M'
-Add-Task 'NabuCast Library First Run' 'run --first --hours 10' $start 'Fills the library once after a start of the computer. Does nothing when it has 200 episodes.'
+# It tries again while the computer is short of memory or other programs hold the graphics card.
+$start.Repetition = (New-ScheduledTaskTrigger -Once -At 0 -RepetitionInterval (New-TimeSpan -Minutes 30) -RepetitionDuration (New-TimeSpan -Hours 10)).Repetition
+Add-Task 'NabuCast Library First Run' 'run --first --hours 7' $start 'Fills the library once after a start of the computer. Does nothing when it has 200 episodes.'
 Get-ScheduledTask 'NabuCast*' | Select-Object TaskName, State
