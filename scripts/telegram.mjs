@@ -15,7 +15,7 @@ async function send(method, body) {
   return (await res.json()).result
 }
 if (process.argv[2] === 'setup') {
-  // Commands and the profile text in each interface language; Persian is also the default.
+  // Commands and the profile text in each interface language; English is also the default.
   const texts = {
     fa: ['شروع', 'فهرست‌های شنیدنی', 'دسته‌بندی‌ها', 'پادکست‌های جهان', 'جست‌وجوی پادکست', 'پیشنهاد تصادفی', 'زبان ربات', 'پادکست‌های ایران و جهان، با متن هم‌زمان و زیرنویس ترجمه‌شده.'],
     en: ['Start', 'Collections', 'Topics', 'Podcasts of the world', 'Search for a podcast', 'Surprise me', 'Bot language', 'Podcasts from Iran and the world, with live transcripts and translated captions.'],
@@ -46,14 +46,14 @@ if (process.argv[2] === 'setup') {
     const { status } = await send('getChatMember', { chat_id: channel, user_id: me.id }).catch(() => ({}))
     if (status !== 'administrator') throw Error('Make @' + me.username + ' an administrator of ' + channel + ' first')
   }
-  for (const [code, labels] of [['', texts.fa], ...Object.entries(texts)]) {
+  for (const [code, labels] of [['', texts.en], ...Object.entries(texts)]) {
     const language_code = code || undefined
     await send('setMyCommands', {
       commands: [
         ...names.map((command, i) => ({ command, description: labels[i] })),
         ...(gated ? ['privacy', 'delete'] : []).map((command, i) => ({
           command,
-          description: rights[code || 'fa'][i],
+          description: rights[code || 'en'][i],
         })),
       ],
       language_code,
@@ -70,6 +70,14 @@ if (process.argv[2] === 'setup') {
     secret_token: await webhookSecret(key),
   })
   console.log('Telegram webhook and menu configured.')
+} else if (process.argv[2] === 'photo') {
+  const body = new FormData()
+  body.set('photo', JSON.stringify({ type: 'static', photo: 'attach://file' }))
+  body.set('file', new Blob([readFileSync(process.argv[3] || 'assets/bot-photo.jpg')], { type: 'image/jpeg' }), 'photo.jpg')
+  const res = await fetch('https://api.telegram.org/bot' + key + '/setMyProfilePhoto', { method: 'POST', body })
+  const answer = await res.json()
+  if (!answer.ok) throw Error('Telegram setMyProfilePhoto failed: ' + answer.description)
+  console.log('Profile photo set.')
 } else if (process.argv[2] === 'poll') {
   if ((await send('getWebhookInfo', {})).url)
     throw Error('Webhook is active. Polling cannot run concurrently.')

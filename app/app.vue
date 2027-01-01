@@ -36,9 +36,11 @@ import {
   ChevronUp,
   ChevronDown,
 } from 'lucide-vue-next'
-import { featured, genres, lists, byList, normalize, fa } from '../shared/lists.mjs'
+import { featured, genres, genreName, lists, listsFor, listTitle, byList, normalize } from '../shared/lists.mjs'
+import { interfaceLanguages } from '../shared/interface.mjs'
 import { orderEpisodes } from '../shared/episodes.mjs'
-import { languageName, marketName, popularLanguages, sortedLanguages } from '../shared/languages.mjs'
+import { popularLanguages } from '../shared/languages.mjs'
+const { lang, choose, rtl, t, num, digits, languageName, marketName, sortedLanguages } = useLanguage()
 const {
   light,
   follows,
@@ -67,42 +69,54 @@ const {
   closePlayer,
   record,
 } = useLibrary()
-const nav = [
-  ['', 'خانه', Home],
-  ['world', 'جهان', Globe2],
-  ['genres', 'دسته‌بندی‌ها', LayoutGrid],
-  ['lists', 'فهرست‌ها', ListMusic],
-  ['library', 'کتابخانهٔ من', Library],
-]
-const personal = [
-  ['following', 'دنبال‌شده‌ها', Heart],
-  ['saved', 'نشان‌شده‌ها', Bookmark],
-  ['history', 'تاریخچه', Clock3],
-]
+const nav = computed(() => [
+  ['', t('home'), Home],
+  ['world', t('world'), Globe2],
+  ['genres', t('genres'), LayoutGrid],
+  ['lists', t('lists'), ListMusic],
+  ['library', t('library'), Library],
+])
+const personal = computed(() => [
+  ['following', t('following'), Heart],
+  ['saved', t('saved'), Bookmark],
+  ['history', t('history'), Clock3],
+])
 const home = shallowRef(),
   failedHome = ref(false),
   hero = ref(0),
   searchInput = ref()
-const feature = computed(() => featured[hero.value])
+const persian = computed(() => lang.value === 'fa')
+const shelf = (ids) => ids.map((id) => home.value?.items.find((s) => s.id === id)).filter(Boolean)
+// Persian has its own editorial picks. Other languages open with the top of their charts.
+const picks = computed(() =>
+  persian.value
+    ? featured
+    : shelf(home.value?.picks || []).map((s) => ({
+        id: s.id,
+        title: s.title.split(/\s[|–—-]\s|:\s|\swith\s/)[0],
+        by: s.author,
+        desc: t('heroText'),
+        cover: s.cover,
+      })),
+)
+const feature = computed(() => picks.value[hero.value % (picks.value.length || 1)])
 const popular = computed(() =>
-  lists[0].ids
-    .slice(0, 6)
-    .map((id) => home.value?.items.find((s) => s.id === id))
-    .filter(Boolean),
+  persian.value ? shelf(lists[0].ids.slice(0, 6)) : shelf(home.value?.popular || []).slice(0, 6),
 )
 const globalPicks = computed(() =>
-  byList('worldwide')
-    .ids.slice(0, 6)
-    .map((id) => home.value?.items.find((s) => s.id === id))
-    .filter(Boolean),
+  shelf(byList('worldwide').ids)
+    .filter((s) => s.language !== lang.value)
+    .slice(0, 6),
 )
+const collections = computed(() => listsFor(lang.value))
+const strip = computed(() => [...new Set([lang.value, ...popularLanguages, 'fa'])])
 const worldLanguage = ref(''),
   market = ref(''),
   worldGenre = ref('')
 const browse = computed(() => ['world', 'search', 'genre'].includes(route.value))
 const languages = computed(() => sortedLanguages(home.value?.languages))
 const markets = computed(() =>
-  Object.keys(home.value?.markets || {}).sort((a, b) => marketName(a).localeCompare(marketName(b), 'fa')),
+  Object.keys(home.value?.markets || {}).sort((a, b) => marketName(a).localeCompare(marketName(b), lang.value)),
 )
 const captions = ref(false),
   captionPanel = ref(),
@@ -140,18 +154,18 @@ const genreKeys = Object.keys(genres)
 const title = computed(
   () =>
     ({
-      world: 'پادکست‌های جهان',
-      genres: 'دسته‌بندی‌ها',
-      lists: 'فهرست‌های NabuCast',
-      genre: genres[param.value],
-      list: activeList.value?.title,
-      search: query.value ? 'نتایج جست‌وجو' : 'همهٔ پادکست‌ها',
-      library: 'کتابخانهٔ من',
-      saved: 'نشان‌شده‌ها',
-      history: 'تاریخچهٔ پخش',
-      following: 'دنبال‌شده‌ها',
+      world: t('worldTitle'),
+      genres: t('genres'),
+      lists: t('listsTitle'),
+      genre: genreName(param.value, lang.value),
+      list: activeList.value && listTitle(activeList.value, lang.value),
+      search: query.value ? t('results') : t('allPodcasts'),
+      library: t('library'),
+      saved: t('saved'),
+      history: t('historyTitle'),
+      following: t('following'),
       show: detail.value?.show.title,
-      privacy: 'حریم خصوصی',
+      privacy: t('privacy'),
     })[route.value] || 'NabuCast',
 )
 const ordered = computed(() => orderEpisodes(detail.value?.episodes || [], episodeOrder.value))
@@ -175,16 +189,19 @@ const isPlaying = (episode) => playing.value && episode.audio === track.value?.e
 const marked = (episode) => saved.value.some((s) => s.episode.audio === episode.audio)
 const escapePart = (s) => encodeURIComponent(new TextDecoder().decode(new TextEncoder().encode(s)))
 const go = (path) => (location.hash = '#/' + path)
-const clock = (t) =>
-  new Date(Math.min(86399, Math.max(0, t || 0)) * 1000)
-    .toISOString()
-    .slice(t >= 3600 ? 11 : 14, 19)
-    .replace(/[0-9]/g, (d) => '۰۱۲۳۴۵۶۷۸۹'[d])
+const clock = (seconds) =>
+  digits(
+    new Date(Math.min(86399, Math.max(0, seconds || 0)) * 1000)
+      .toISOString()
+      .slice(seconds >= 3600 ? 11 : 14, 19),
+  )
 const focus = () => searchInput.value?.focus()
 const homeUrl = 'https://t.me/NabuCastBot'
 // Shows in other languages whose publishers let the browser read the audio, so captions work.
 const translatedPicks = computed(() =>
-  [731422, 980370, 95585].map((id) => home.value?.items.find((s) => s.id === id)).filter(Boolean),
+  shelf([731422, 980370, 95585, 634274, 4059359])
+    .filter((s) => s.language !== lang.value)
+    .slice(0, 3),
 )
 // On a phone the player is one row until the listener opens it.
 const wide = ref(false),
@@ -203,7 +220,9 @@ async function api(path) {
 async function init() {
   failedHome.value = false
   try {
-    home.value = await api('home')
+    const code = lang.value
+    const data = await api('home?lang=' + code)
+    if (code === lang.value) home.value = data
   } catch {
     failedHome.value = true
   }
@@ -237,6 +256,7 @@ async function refresh(more = false) {
   try {
     if (route.value === 'list' || browse.value) {
       const params = new URLSearchParams({ page: more ? page.value + 1 : 0, sort: sort.value })
+      if (route.value === 'search') params.set('prefer', lang.value)
       if (route.value === 'world') params.set('scope', 'world')
       else params.set(route.value === 'search' ? 'query' : route.value, param.value)
       if (browse.value) {
@@ -277,7 +297,7 @@ async function refresh(more = false) {
   } catch {
     if (token === revision) {
       if (more) moreError.value = true
-      else error.value = 'دریافت اطلاعات ممکن نشد. اتصال خود را بررسی کنید.'
+      else error.value = t('requestFailed')
     }
   } finally {
     if (token === revision) loading.value = false
@@ -293,7 +313,9 @@ function navigate() {
     param.value = ''
   }
   query.value = route.value === 'search' ? param.value : ''
-  worldLanguage.value = route.value === 'world' ? param.value : ''
+  // A topic opens with shows in the listener's language. The Persian directory lists its own first.
+  worldLanguage.value =
+    route.value === 'world' ? param.value : route.value === 'genre' && !persian.value ? lang.value : ''
   worldGenre.value = ''
   market.value = ''
   subquery.value = ''
@@ -366,12 +388,17 @@ function theme() {
   tg.setBackgroundColor(color)
 }
 watch(light, theme)
+watch(lang, () => {
+  hero.value = 0
+  init()
+  navigate()
+})
 watch(captions, (opened) => {
   if (opened || route.value) tg?.BackButton?.show()
   else tg?.BackButton?.hide()
 })
-watch(title, (v) => {
-  document.title = v === 'NabuCast' ? v + ' | پادکست‌های ایران و جهان' : v + ' | NabuCast'
+watch([title, lang], ([v]) => {
+  document.title = v === 'NabuCast' ? v + ' | ' + t('siteTitle') : v + ' | NabuCast'
 })
 onMounted(() => {
   // Telegram appends launch data to the fragment. Parse it first, then
@@ -432,7 +459,7 @@ onBeforeUnmount(() => {
         >
       </nav>
       <div class="side-group">
-        <h3>شخصی</h3>
+        <h3>{{ t('personal') }}</h3>
         <a
           v-for="[slug, name, icon] in personal"
           :key="slug"
@@ -442,12 +469,12 @@ onBeforeUnmount(() => {
         >
       </div>
       <div class="side-group shortcuts">
-        <h3>دسترسی سریع</h3>
-        <a v-for="l in lists.slice(1, 4)" :key="l.slug" :href="'#/list/' + l.slug" :class="l.color"
-          ><i />{{ l.title }}</a
+        <h3>{{ t('quick') }}</h3>
+        <a v-for="l in collections.slice(1, 4)" :key="l.slug" :href="'#/list/' + l.slug" :class="l.color"
+          ><i />{{ listTitle(l, lang) }}</a
         >
       </div>
-      <a v-if="!inTelegram" class="telegram" :href="homeUrl" target="_blank" rel="noopener"><Send />ربات تلگرام</a>
+      <a v-if="!inTelegram" class="telegram" :href="homeUrl" target="_blank" rel="noopener"><Send />{{ t('bot') }}</a>
     </aside>
     <main>
       <header>
@@ -461,36 +488,42 @@ onBeforeUnmount(() => {
             ref="searchInput"
             type="text"
             inputmode="search"
-            aria-label="جست‌وجوی پادکست یا سازنده"
-            placeholder="جست‌وجوی پادکست یا سازنده…"
+            :aria-label="t('search')"
+            :placeholder="t('search') + '…'"
             maxlength="100"
             @input="search()"
           />
-          <button v-if="query" type="button" aria-label="پاک کردن" @click="resetSearch">
+          <button v-if="query" type="button" :aria-label="t('clear')" @click="resetSearch">
             <X /></button
           ><kbd v-else>/</kbd>
         </form>
         <div class="actions">
-          <button class="icon" aria-label="تغییر پوسته" @click="light = !light">
+          <label class="language">
+            <Globe2 /><span aria-hidden="true">{{ lang.toUpperCase() }}</span>
+            <select :value="lang" :aria-label="t('language')" @change="choose($event.target.value)">
+              <option v-for="(name, code) in interfaceLanguages" :key="code" :value="code">{{ name }}</option>
+            </select>
+          </label>
+          <button class="icon" :aria-label="t('theme')" @click="light = !light">
             <component :is="light ? Moon : Sun" />
           </button>
-          <a class="round" href="#/saved" aria-label="نشان‌شده‌ها"><Bookmark /></a>
-          <a v-if="!inTelegram" :href="homeUrl" class="mobile-telegram" target="_blank" rel="noopener" aria-label="ربات تلگرام"
+          <a class="round" href="#/saved" :aria-label="t('saved')"><Bookmark /></a>
+          <a v-if="!inTelegram" :href="homeUrl" class="mobile-telegram" target="_blank" rel="noopener" :aria-label="t('bot')"
             ><Send
           /></a>
         </div>
       </header>
       <template v-if="!route">
-        <section class="hero">
+        <section v-if="feature" class="hero" :class="{ long: feature.title.length > 16 }">
           <img
             :key="hero"
-            :src="hero === 0 ? '/images/sunset.webp' : '/thumbs/' + feature.id + '.webp'"
+            :src="hero === 0 ? '/images/sunset.webp' : feature.cover || '/thumbs/' + feature.id + '.webp'"
             alt=""
             :class="{ alternate: hero !== 0 }"
             fetchpriority="high"
           />
           <div class="feature">
-            <div class="pick"><Sparkles />انتخاب NabuCast</div>
+            <div class="pick"><Sparkles />{{ t('pick') }}</div>
             <h1>
               <a :href="'#/show/' + feature.id">{{ feature.title }}</a>
             </h1>
@@ -501,12 +534,12 @@ onBeforeUnmount(() => {
                 <LoaderCircle v-if="playBusy === feature.id" class="spin" /><Play
                   v-else
                   fill="currentColor"
-                />پخش آخرین قسمت
+                />{{ t('playLatest') }}
               </button>
               <button
                 class="round"
                 :aria-pressed="follows.includes(feature.id)"
-                :aria-label="follows.includes(feature.id) ? 'لغو دنبال کردن' : 'دنبال کردن'"
+                :aria-label="follows.includes(feature.id) ? t('unfollow') : t('follow')"
                 @click="follow(feature.id)"
               >
                 <Check v-if="follows.includes(feature.id)" /><Plus v-else />
@@ -514,30 +547,34 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <div class="slider">
-            <button aria-label="انتخاب قبلی" @click="hero = (hero + 2) % 3"><ChevronRight /></button>
+            <button :aria-label="t('prevPick')" @click="hero = (hero + 2) % 3">
+              <component :is="rtl ? ChevronRight : ChevronLeft" />
+            </button>
             <button
-              v-for="(f, i) in featured"
+              v-for="(f, i) in picks"
               :key="i"
               class="dot"
               :aria-label="f.title"
               :class="{ on: i === hero }"
               @click="hero = i"
             />
-            <button aria-label="انتخاب بعدی" @click="hero = (hero + 1) % 3"><ChevronLeft /></button>
+            <button :aria-label="t('nextPick')" @click="hero = (hero + 1) % 3">
+              <component :is="rtl ? ChevronLeft : ChevronRight" />
+            </button>
           </div>
         </section>
+        <div v-else class="hero waiting" />
         <div class="world-strip" v-if="home">
-          <a class="world-lead" href="#/world"><Globe2 />کشف جهان</a>
-          <a href="#/world/fa">فارسی</a>
-          <a v-for="code in popularLanguages.slice(0, 7)" :key="code" :href="'#/world/' + code">{{
+          <a class="world-lead" href="#/world"><Globe2 />{{ t('exploreWorld') }}</a>
+          <a v-for="code in strip.slice(0, 8)" :key="code" :href="'#/world/' + code">{{
             languageName(code)
           }}</a>
-          <a href="#/world">همهٔ زبان‌ها</a>
+          <a href="#/world">{{ t('allLanguages') }}</a>
         </div>
         <section v-if="translatedPicks.length" class="translated">
           <div>
-            <h2><Captions />پادکست خارجی، زیرنویس فارسی</h2>
-            <p>متن هر جمله و ترجمهٔ فارسی‌اش هم‌زمان با صدا می‌آید و روی دستگاه خودتان ساخته می‌شود.</p>
+            <h2><Captions />{{ t('captionsTitle') }}</h2>
+            <p>{{ t('captionsText') }}</p>
           </div>
           <div class="try">
             <button v-for="s in translatedPicks" :key="s.id" :disabled="!!playBusy" @click="latest(s.id)">
@@ -548,8 +585,8 @@ onBeforeUnmount(() => {
         </section>
         <section v-if="recent.length" class="resume">
           <div class="section-title">
-            <h2>ادامهٔ شنیدن</h2>
-            <a href="#/history">تاریخچه</a>
+            <h2>{{ t('resume') }}</h2>
+            <a href="#/history">{{ t('history') }}</a>
           </div>
           <EpisodeRow
             v-for="r in recent.slice(0, 1)"
@@ -563,77 +600,79 @@ onBeforeUnmount(() => {
           />
         </section>
         <div class="section-title">
-          <h2>محبوب‌های NabuCast</h2>
-          <a href="#/list/popular">مشاهدهٔ همه</a>
+          <h2>{{ t('popular') }}</h2>
+          <a :href="persian ? '#/list/popular' : '#/world/' + lang">{{ t('seeAll') }}</a>
         </div>
         <Shows v-if="home" :items="popular" class="featured-shows" @play="latest" />
         <div v-else-if="failedHome" class="empty">
-          دریافت پادکست‌ها ممکن نشد.<button @click="init">تلاش دوباره</button>
+          {{ t('loadFailed') }}<button @click="init">{{ t('retry') }}</button>
         </div>
         <div v-else class="shows skeleton"><span v-for="n in 6" :key="n" /></div>
         <template v-if="home">
           <div class="section-title">
-            <h2>شنیدنی‌های جهان</h2>
-            <a href="#/world">کاوش در {{ fa(languages.length) }} زبان</a>
+            <h2>{{ t('worldPicks') }}</h2>
+            <a href="#/world">{{ t('browseLanguages', { n: num(languages.length) }) }}</a>
           </div>
           <Shows :items="globalPicks" class="featured-shows" @play="latest" />
-          <Collections class="world-lists" :items="lists.slice(16, 20)" />
+          <Collections class="world-lists" :items="persian ? lists.slice(16, 20) : collections" />
+        </template>
+        <template v-if="persian">
+          <div class="section-title">
+            <h2>{{ t('moods') }}</h2>
+            <a href="#/lists">{{ t('allLists') }}</a>
+          </div>
+          <Collections :items="lists.slice(1, 9)" />
         </template>
         <div class="section-title">
-          <h2>برای هر حال‌وهوا</h2>
-          <a href="#/lists">همهٔ فهرست‌ها</a>
-        </div>
-        <Collections :items="lists.slice(1, 9)" />
-        <div class="section-title">
-          <h2>کاوش در موضوعات</h2>
-          <a href="#/genres">همهٔ دسته‌ها</a>
+          <h2>{{ t('topics') }}</h2>
+          <a href="#/genres">{{ t('allTopics') }}</a>
         </div>
       </template>
       <div v-else-if="route !== 'show'" class="page-title">
         <div>
           <h1>{{ title }}</h1>
-          <small v-if="route === 'list' && activeList">{{ fa(activeList.ids.length) }} پادکست منتخب</small>
-          <small v-else-if="browse && !loading">{{ fa(total) }} پادکست</small>
+          <small v-if="route === 'list' && activeList">{{ t('picked', { n: num(activeList.ids.length) }) }}</small>
+          <small v-else-if="browse && !loading">{{ t('podcasts', { n: num(total) }) }}</small>
         </div>
         <div v-if="browse" class="sort">
-          <select v-model="sort" aria-label="مرتب‌سازی" @change="refresh()">
-            <option value="popular">پیشنهادی</option>
-            <option value="latest">جدیدترین</option>
-            <option value="longest">بیشترین قسمت</option>
+          <select v-model="sort" :aria-label="t('sort')" @change="refresh()">
+            <option value="popular">{{ t('suggested') }}</option>
+            <option value="latest">{{ t('newest') }}</option>
+            <option value="longest">{{ t('mostEpisodes') }}</option>
           </select>
         </div>
       </div>
-      <section v-if="browse && home" class="discovery" aria-label="فیلتر پادکست">
+      <section v-if="browse && home" class="discovery" :aria-label="t('filters')">
         <div class="filters">
           <div class="sort">
-            <select v-model="worldLanguage" aria-label="زبان پادکست" @change="refresh()">
-              <option value="">{{ route === 'world' ? 'زبان‌های بین‌المللی' : 'همهٔ زبان‌ها' }}</option>
+            <select v-model="worldLanguage" :aria-label="t('podcastLanguage')" @change="refresh()">
+              <option value="">{{ route === 'world' ? t('international') : t('allLanguages') }}</option>
               <option v-for="code in languages" :key="code" :value="code">
-                {{ languageName(code, true) }} ({{ fa(home.languages[code]) }})
+                {{ languageName(code, true) }} ({{ num(home.languages[code]) }})
               </option>
             </select>
           </div>
           <div class="sort">
-            <select v-model="market" aria-label="جدول محبوبیت کشور" @change="refresh()">
-              <option value="">همهٔ کشورها</option>
+            <select v-model="market" :aria-label="t('countryChart')" @change="refresh()">
+              <option value="">{{ t('allCountries') }}</option>
               <option v-for="code in markets" :key="code" :value="code">
-                {{ marketName(code) }} ({{ fa(home.markets[code]) }})
+                {{ marketName(code) }} ({{ num(home.markets[code]) }})
               </option>
             </select>
           </div>
           <div v-if="route !== 'genre'" class="sort">
-            <select v-model="worldGenre" aria-label="موضوع" @change="refresh()">
-              <option value="">همهٔ موضوعات</option>
-              <option v-for="(label, code) in genres" :value="code" :key="code">{{ label }}</option>
+            <select v-model="worldGenre" :aria-label="t('topic')" @change="refresh()">
+              <option value="">{{ t('everyTopic') }}</option>
+              <option v-for="code in genreKeys" :value="code" :key="code">{{ genreName(code, lang) }}</option>
             </select>
           </div>
           <button v-if="worldLanguage || market || worldGenre" class="clear-filters" @click="clearFilters">
-            <X />پاک کردن
+            <X />{{ t('clear') }}
           </button>
         </div>
         <div v-if="route === 'world'" class="world-strip">
           <button
-            v-for="code in ['fa', ...popularLanguages]"
+            v-for="code in strip"
             type="button"
             :key="code"
             :aria-pressed="worldLanguage === code"
@@ -645,14 +684,14 @@ onBeforeUnmount(() => {
         <p v-if="market || route === 'world'" class="muted">
           {{
             market
-              ? 'رتبه در جدول پادکست‌های ' + marketName(market) + ' در Apple Podcasts، ۳۰ دسامبر ۲۰۲۶.'
-              : 'منتخب جدول‌های Apple Podcasts و برنامه‌های Podcast Index. زبان هر برنامه بر اساس مشخصات ناشر است.'
+              ? t('rankNote', { country: marketName(market) })
+              : t('worldNote')
           }}
         </p>
       </section>
-      <div v-if="error" class="empty">{{ error }}<button @click="refresh()">تلاش دوباره</button></div>
+      <div v-if="error" class="empty">{{ error }}<button @click="refresh()">{{ t('retry') }}</button></div>
       <div v-else-if="loading && !results.length" class="empty">
-        <LoaderCircle class="spin" />در حال دریافت…
+        <LoaderCircle class="spin" />{{ t('loading') }}
       </div>
       <template v-else-if="route === 'genres' || !route">
         <div class="genres">
@@ -661,80 +700,75 @@ onBeforeUnmount(() => {
             :key="slug"
             :href="'#/genre/' + slug"
             :style="{ '--shade': (i * 43 + 12) % 360 }"
-            ><AudioLines />{{ genres[slug] }}<small v-if="home">{{ fa(home.counts[slug]) }}</small></a
+            ><AudioLines />{{ genreName(slug, lang) }}<small v-if="home">{{ num(home.counts[slug]) }}</small></a
           >
         </div>
         <a href="#/search/" class="more"
-          >مرور همهٔ پادکست‌ها <span v-if="home">({{ fa(home.total) }})</span></a
+          >{{ t('browseAll') }} <span v-if="home">({{ num(home.total) }})</span></a
         >
       </template>
-      <Collections v-else-if="route === 'lists'" :items="lists" />
+      <Collections v-else-if="route === 'lists'" :items="collections" />
       <section v-else-if="route === 'privacy'" class="prose">
-        <h2>در سایت</h2>
+        <h2>{{ t('siteHead') }}</h2>
         <p>
-          شنیدن به حساب کاربری نیاز ندارد. دنبال‌شده‌ها، نشان‌ها و تاریخچه فقط در همین مرورگر می‌مانند. زیرنویس و
-          ترجمه روی دستگاه خودتان ساخته می‌شود و صدا یا متن برای ما فرستاده نمی‌شود. فایل صوتی مستقیم از سرور ناشر
-          پخش می‌شود، پس ناشر نشانی اینترنتی (IP) شما را می‌بیند.
+          {{ t('sitePrivacy') }}
         </p>
-        <h2>در ربات تلگرام</h2>
+        <h2>{{ t('botHead') }}</h2>
         <p>
-          ربات شناسهٔ تلگرام، شمارهٔ تلفنی که خودتان با دکمهٔ تلگرام می‌فرستید و زبان انتخابی‌تان را نگه می‌دارد تا
-          حسابتان را بشناسد. این اطلاعات به کسی داده نمی‌شود. ربات عضویت در کانال را فقط بررسی می‌کند و ذخیره
-          نمی‌کند. با فرستادن <bdi dir="ltr">/delete</bdi> به ربات، همهٔ این اطلاعات پاک می‌شود.
+          {{ t('botPrivacy') }}
         </p>
       </section>
       <template v-else-if="route === 'show' && detail">
         <section class="info">
           <Artwork :show="detail.show" />
           <div>
-            <a :href="'#/genre/' + detail.show.genre">{{ genres[detail.show.genre] }}</a>
+            <a :href="'#/genre/' + detail.show.genre">{{ genreName(detail.show.genre, lang) }}</a>
             <h1 dir="auto">{{ detail.show.title }}</h1>
             <p>
               <bdi>{{ detail.show.author }}</bdi> ·
               <a :href="'#/world/' + (detail.show.language || 'fa')">{{
                 languageName(detail.show.language || 'fa')
               }}</a>
-              · {{ fa(detail.show.count) }} قسمت
-              <b v-if="detail.show.explicit" class="explicit">۱۸+</b>
+              · {{ t('episodes', { n: num(detail.show.count) }) }}
+              <b v-if="detail.show.explicit" class="explicit">{{ t('adult') }}</b>
             </p>
             <div class="buttons">
               <button class="primary" @click="follow(detail.show.id)">
                 <Check v-if="follows.includes(detail.show.id)" /><Plus v-else />{{
-                  follows.includes(detail.show.id) ? 'دنبال می‌کنید' : 'دنبال کردن'
+                  follows.includes(detail.show.id) ? t('followingShow') : t('follow')
                 }}
               </button>
               <a :href="detail.show.link" target="_blank" rel="noopener noreferrer"
-                ><ExternalLink />صفحهٔ پادکست</a
+                ><ExternalLink />{{ t('showPage') }}</a
               >
             </div>
           </div>
         </section>
         <template v-if="detail.episodes.length">
           <p class="caption-hint">
-            <Captions />زیرنویس و ترجمه هنگام پخش خودکار نمایش داده می‌شود. برای تنظیم یا خاموش کردن،
-            «زیرنویس» را در پخش‌کننده بزنید.
+            <Captions />{{ t('captionHint') }}
           </p>
           <div class="section-title episode-tools">
-            <h2>قسمت‌ها</h2>
+            <h2>{{ t('episodesTitle') }}</h2>
             <LoaderCircle v-if="expanding && !awaitingOldest" class="spin" />
             <div class="sort">
-              <select v-model="episodeOrder" aria-label="ترتیب قسمت‌ها">
-                <option value="oldest">از قدیمی‌ترین</option>
-                <option value="newest">از جدیدترین</option>
+              <select v-model="episodeOrder" :aria-label="t('episodeOrder')">
+                <option value="oldest">{{ t('oldestFirst') }}</option>
+                <option value="newest">{{ t('newestFirst') }}</option>
               </select>
             </div>
             <input
               v-model="subquery"
               class="filter"
-              placeholder="جست‌وجو در قسمت‌ها"
-              aria-label="جست‌وجو در قسمت‌ها"
+              :placeholder="t('searchEpisodes')"
+              :aria-label="t('searchEpisodes')"
             />
           </div>
           <p v-if="!expanding && !detail.complete" class="muted">
-            فهرست کامل در دسترس نیست و فقط {{ fa(detail.episodes.length) }} قسمت تازه‌تر نمایش داده می‌شود.
+            {{ t('partial', { n: num(detail.episodes.length) }) }}
           </p>
           <div v-if="awaitingOldest" class="empty">
-            <LoaderCircle class="spin" />در حال دریافت همهٔ قسمت‌ها…
+            <LoaderCircle class="spin" />{{ t('loadingAll') }}
           </div>
           <EpisodeRow
             v-for="ep in awaitingOldest ? [] : filtered.slice(0, episodeLimit)"
@@ -751,16 +785,16 @@ onBeforeUnmount(() => {
             class="more"
             @click="episodeLimit += episodeStep"
           >
-            نمایش بیشتر
+            {{ t('more') }}
           </button>
-          <p v-if="!awaitingOldest && !filtered.length" class="empty">قسمتی با این نام پیدا نشد.</p>
+          <p v-if="!awaitingOldest && !filtered.length" class="empty">{{ t('noEpisode') }}</p>
         </template>
         <div v-else class="empty">
           {{
             detail.show.genre === 'music'
-              ? 'شنیدن این مجموعه در صفحهٔ پادکست امکان‌پذیر است.'
-              : 'پخش مستقیم این پادکست فعلاً در دسترس نیست.'
-          }}<a :href="detail.show.link" target="_blank" rel="noopener noreferrer">رفتن به صفحهٔ پادکست</a>
+              ? t('musicNote')
+              : t('noDirect')
+          }}<a :href="detail.show.link" target="_blank" rel="noopener noreferrer">{{ t('goShowPage') }}</a>
         </div>
       </template>
       <template v-else-if="['saved', 'history'].includes(route)">
@@ -776,8 +810,8 @@ onBeforeUnmount(() => {
         />
         <div v-if="!libraryRows.length" class="empty">
           <Headphones />{{
-            route === 'saved' ? 'برای ذخیرهٔ یک قسمت روی نشان کنار آن بزنید.' : 'هنوز قسمتی نشنیده‌اید.'
-          }}<a href="#/lists">کشف پادکست‌ها</a>
+            route === 'saved' ? t('savedEmpty') : t('historyEmpty')
+          }}<a href="#/lists">{{ t('discover') }}</a>
         </div>
       </template>
       <template v-else>
@@ -786,30 +820,30 @@ onBeforeUnmount(() => {
             ><component :is="icon" />{{ name }}</a
           >
         </div>
-        <h2 v-if="route === 'library'">پادکست‌هایی که دنبال می‌کنید</h2>
+        <h2 v-if="route === 'library'">{{ t('followedTitle') }}</h2>
         <Shows v-if="results.length" :items="results" @play="latest" />
         <div v-else class="empty">
           <Compass />{{
             ['following', 'library'].includes(route)
-              ? 'هنوز پادکستی را دنبال نکرده‌اید.'
-              : 'نتیجه‌ای پیدا نشد.'
-          }}<a href="#/genres">کاوش در دسته‌بندی‌ها</a>
+              ? t('followingEmpty')
+              : t('nothing')
+          }}<a href="#/genres">{{ t('browseTopics') }}</a>
         </div>
         <button v-if="results.length < total" class="more" :disabled="loading" @click="refresh(true)">
-          {{ loading ? 'کمی صبر کنید…' : moreError ? 'تلاش دوباره' : 'نمایش بیشتر' }}
+          {{ loading ? t('wait') : moreError ? t('retry') : t('more') }}
         </button>
-        <p v-if="route === 'library'" class="muted">کتابخانه در همین مرورگر ذخیره می‌شود.</p>
+        <p v-if="route === 'library'" class="muted">{{ t('localNote') }}</p>
       </template>
       <footer>
         <div class="creator-links">
-          <a href="https://cast.nabuxai.com/app/" target="_blank" rel="noopener">استودیوی سازندگان</a>
+          <a href="https://cast.nabuxai.com/app/" target="_blank" rel="noopener">{{ t('studio') }}</a>
           <span>·</span>
-          <a href="https://cast.nabuxai.com/creators" target="_blank" rel="noopener">پادکست‌های سازندگان</a>
+          <a href="https://cast.nabuxai.com/creators" target="_blank" rel="noopener">{{ t('creators') }}</a>
           <span>·</span>
-          <a href="#/privacy">حریم خصوصی</a>
+          <a href="#/privacy">{{ t('privacy') }}</a>
         </div>
-        NabuCast <span>·</span> داده‌ها از
-        <a href="https://podcastindex.org/" target="_blank" rel="noopener">Podcast Index</a> و خوراک ناشران
+        NabuCast <span>·</span> {{ t('dataFrom') }}
+        <a href="https://podcastindex.org/" target="_blank" rel="noopener">Podcast Index</a> {{ t('feeds') }}
       </footer>
     </main>
     <CaptionWindow
@@ -854,7 +888,7 @@ onBeforeUnmount(() => {
       v-if="track"
       :class="['player', { wide }]"
       :style="{ '--played': played + '%' }"
-      aria-label="پخش‌کننده"
+      :aria-label="t('player')"
     >
       <a :href="'#/show/' + track.show.id" class="now"
         ><Artwork :show="track.show" />
@@ -864,23 +898,23 @@ onBeforeUnmount(() => {
       >
       <div class="transport">
         <div class="controls" dir="ltr">
-          <button :disabled="idx <= 0" aria-label="قسمت قبلی" @click="step(-1)"><SkipBack /></button>
-          <button aria-label="۱۵ ثانیه عقب" class="jump" @click="seek(position - 15)"><RotateCcw />۱۵</button>
-          <button class="main-play" :aria-label="playing ? 'مکث' : 'پخش'" @click="(tap(), toggle())">
+          <button :disabled="idx <= 0" :aria-label="t('prevEpisode')" @click="step(-1)"><SkipBack /></button>
+          <button :aria-label="t('back15')" class="jump" @click="seek(position - 15)"><RotateCcw />{{ num(15) }}</button>
+          <button class="main-play" :aria-label="playing ? t('pause') : t('play')" @click="(tap(), toggle())">
             <LoaderCircle v-if="waiting" class="spin" /><component
               :is="playing ? Pause : Play"
               v-else
               fill="currentColor"
             />
           </button>
-          <button aria-label="۱۵ ثانیه جلو" class="jump" @click="seek(position + 15)"><RotateCw />۱۵</button>
-          <button :disabled="idx >= queue.length - 1" aria-label="قسمت بعدی" @click="step(1)">
+          <button :aria-label="t('forward15')" class="jump" @click="seek(position + 15)"><RotateCw />{{ num(15) }}</button>
+          <button :disabled="idx >= queue.length - 1" :aria-label="t('nextEpisode')" @click="step(1)">
             <SkipForward />
           </button>
         </div>
         <div v-if="failed" class="play-error" role="alert">
-          پخش نشد.
-          <a :href="track.show.link" target="_blank" rel="noopener noreferrer">شنیدن در صفحهٔ پادکست</a>
+          {{ t('playFailed') }}
+          <a :href="track.show.link" target="_blank" rel="noopener noreferrer">{{ t('listenThere') }}</a>
         </div>
         <div v-else class="timeline" dir="ltr">
           {{ clock(position)
@@ -889,7 +923,7 @@ onBeforeUnmount(() => {
             min="0"
             :max="length"
             :value="position"
-            aria-label="زمان پخش"
+            :aria-label="t('position')"
             @input="seek(+$event.target.value)"
           />{{ clock(length) }}
         </div>
@@ -899,16 +933,16 @@ onBeforeUnmount(() => {
           class="caption-button"
           @click="captions = !captions"
           :aria-pressed="captions"
-          title="متن و زیرنویس"
-          aria-label="متن و زیرنویس"
+          :title="t('captionsFull')"
+          :aria-label="t('captionsFull')"
         >
-          <Captions /><span>زیرنویس</span>
+          <Captions /><span>{{ t('captions') }}</span>
         </button>
         <button
           v-if="voice?.available"
           :aria-pressed="voice.on"
-          title="خواندن ترجمه با صدای فارسی"
-          aria-label="صدای فارسی"
+          :title="t('readAloud')"
+          :aria-label="t('persianVoice')"
           @click="voice.toggle()"
         >
           <LoaderCircle v-if="voice.loading" class="spin" /><Speech v-else />
@@ -916,24 +950,24 @@ onBeforeUnmount(() => {
         <button
           v-if="captionWindow?.kind"
           :aria-pressed="floating"
-          title="پنجرهٔ شناور"
-          aria-label="پنجرهٔ شناور زیرنویس"
+          :title="t('floating')"
+          :aria-label="t('floatingCaptions')"
           @click="captionWindow.toggle()"
         >
           <PictureInPicture2 />
         </button>
-        <button dir="ltr" aria-label="سرعت پخش" @click="changeSpeed">{{ speed }}×</button
+        <button dir="ltr" :aria-label="t('speed')" @click="changeSpeed">{{ speed }}×</button
         ><button
-          aria-label="نشان کردن"
+          :aria-label="t('bookmark')"
           :aria-pressed="marked(track.episode)"
           @click="bookmark(track.show, track.episode)"
         >
           <Bookmark :fill="marked(track.episode) ? 'currentColor' : 'none'" /></button
-        ><button aria-label="بستن پخش‌کننده" @click="closePlayer"><X /></button
+        ><button :aria-label="t('closePlayer')" @click="closePlayer"><X /></button
         ><button
           class="widen"
           :aria-expanded="wide"
-          :aria-label="wide ? 'کوچک کردن پخش‌کننده' : 'همهٔ دکمه‌های پخش'"
+          :aria-label="wide ? t('collapse') : t('expand')"
           @click="wide = !wide"
         >
           <component :is="wide ? ChevronDown : ChevronUp" />

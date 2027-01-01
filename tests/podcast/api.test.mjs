@@ -6,7 +6,10 @@ import { makeApi } from '../../lib/api.mjs'
 import { duration, parseFeed, fetchEpisodes } from '../../lib/feed.mjs'
 import { orderEpisodes } from '../../shared/episodes.mjs'
 import { botLanguages, gateText, ownPhone, reply, userLanguage, webhookSecret } from '../../lib/bot.mjs'
-import { featured, genres, lists, normalize } from '../../shared/lists.mjs'
+import { featured, genreName, genres, lists, listsFor, listTitle, normalize } from '../../shared/lists.mjs'
+import { messages, translate } from '../../shared/messages.mjs'
+import { viewModes } from '../../shared/caption-view.mjs'
+import { voices } from '../../shared/cilla.mjs'
 
 const load = (name) =>
   name === 'thumbs'
@@ -276,7 +279,7 @@ test('with a user store the bot asks for the sender’s own number before anythi
   assert.deepEqual([...saved], [[String(base.from.id), '{"lang":"fa","phone":"+989120000000"}']])
   // The language keyboard changes the answers and is remembered with the number.
   const picker = await send({ ...base, text: '/language' })
-  assert.deepEqual(picker.reply_markup.keyboard.flat().map((k) => k.text).slice(0, 2), ['فارسی', 'English'])
+  assert.deepEqual(picker.reply_markup.keyboard.flat().map((k) => k.text).slice(0, 2), ['English', 'فارسی'])
   const english = await send({ ...base, text: 'English' })
   assert.match(english.text, /now speaks English[\s\S]*Welcome to NabuCast/)
   assert.equal(JSON.parse(saved.get(String(base.from.id))).lang, 'en')
@@ -284,32 +287,34 @@ test('with a user store the bot asks for the sender’s own number before anythi
   assert.ok((await send({ ...base, text: '/world' })).reply_markup.inline_keyboard)
   assert.equal(ownPhone({ message: { ...contact(base.from.id, '+989120000000'), chat: { id: -5, type: 'group' } } }), null)
 })
-test('the bot speaks the Telegram language of each user and falls back to English', () => {
-  const from = (language_code, text = '/start') => ({
+test('the bot starts in English and speaks the language each user chose', () => {
+  const from = (text = '/start', language_code = 'fa') => ({
     message: { text, from: { id: 5, language_code }, chat: { id: 5, type: 'private' } },
   })
   assert.equal(botLanguages.length, 8)
-  assert.deepEqual(
-    ['fa', 'en-US', 'ar', 'tr', 'es-419', 'fr', 'de', 'ru', 'ja', undefined].map((c) => userLanguage(from(c))),
-    ['fa', 'en', 'ar', 'tr', 'es', 'fr', 'de', 'ru', 'en', 'fa'],
-  )
-  assert.equal(userLanguage(from('ru'), 'tr'), 'tr')
+  assert.equal(botLanguages[0], 'en')
+  assert.deepEqual(['tr', 'ja', undefined, 'constructor'].map(userLanguage), ['tr', 'en', 'en', 'en'])
+  assert.match(reply(from(), db, host).text, /Welcome to NabuCast/)
   const seen = new Set()
   for (const code of botLanguages)
     for (const cmd of ['/start', '/world', '/genres', '/lists', '/random', '/language', '/search', 'the daily', 'zzzzqq']) {
-      const out = reply(from(code, cmd), db, host)
+      const out = reply(from(cmd), db, host, true, code)
       assert.ok(out.text.length > 5 && !out.text.includes('undefined'), code + ' ' + cmd)
       const keys = (out.reply_markup.inline_keyboard || out.reply_markup.keyboard).flat()
       assert.ok(keys.length && keys.every((k) => k.text && !k.text.includes('undefined')), code + ' ' + cmd)
+      for (const key of keys)
+        if (key.web_app) assert.equal(new URL(key.web_app.url).searchParams.get('lang'), code)
       if (cmd === '/start') seen.add(out.text)
     }
   assert.equal(seen.size, 8)
-  const german = reply(from('de', '/genres'), db, host).reply_markup.inline_keyboard.flat()
+  const german = reply(from('/genres'), db, host, true, 'de').reply_markup.inline_keyboard.flat()
   assert.equal(german.length, 22)
   assert.equal(german[1].text, 'Geschichte')
-  const hit = reply(from('en', 'the daily'), db, host)
+  // The collections of Persian shows are for the Persian interface.
+  assert.equal(reply(from('/lists'), db, host, true, 'es').reply_markup.inline_keyboard.flat().length, 8)
+  assert.equal(reply(from('/lists'), db, host, true, 'fa').reply_markup.inline_keyboard.flat().length, lists.length)
+  const hit = reply(from('the daily'), db, host)
   assert.match(hit.text, /results for “the daily”[\s\S]*🎙 The Daily\n👤 The New York Times\n🏷 News & politics\n🎧 1,000 episodes/)
-  assert.equal(new URL(reply(from('es'), db, host).reply_markup.inline_keyboard[0][0].web_app.url).searchParams.get('open'), 'world/es')
 })
 test('the bot asks for the channel first, then the number, and /delete starts over', async () => {
   const saved = new Map(),
@@ -351,14 +356,24 @@ test('the bot asks for the channel first, then the number, and /delete starts ov
   const chat = { id: 77, type: 'private' },
     from = { id: 77, language_code: 'fa' }
   const say = (text, more) => post({ message: { chat, from, text, ...more } })
-  const press = () => post({ callback_query: { id: 'q', from, data: 'joined', message: { message_id: 9, chat } } })
   const called = (method) => calls.find(([name]) => name === method)?.[1]
 
   for (const text of ['/start', '/world', 'رادیو راه']) {
-    const [[join], [done]] = (await say(text)).reply_markup.inline_keyboard
+    const first = await say(text)
+    const [[join], [done], ...others] = first.reply_markup.inline_keyboard
+    assert.match(first.text, /Step 1 of 2/)
     assert.equal(join.url, 'https://t.me/example_channel')
     assert.equal(done.callback_data, 'joined')
+    assert.equal(others.flat().length, 8)
   }
+  // A language under the first message rewrites that message and is remembered.
+  const press = (data = 'joined') => post({ callback_query: { id: 'q', from, data, message: { message_id: 9, chat } } })
+  const persian = await press('lang:fa')
+  assert.deepEqual([persian.method, persian.message_id], ['editMessageText', 9])
+  assert.match(persian.text, /قدم ۱ از ۲/)
+  assert.equal(JSON.parse(saved.get('77')).lang, 'fa')
+  assert.equal(await press('lang:xx'), null)
+  assert.equal(await press('other'), null)
   // The language and the privacy note are reachable before joining.
   assert.equal((await say('/language')).reply_markup.keyboard.flat().length, 8)
   assert.match((await say('/privacy')).text, /\/delete/)
@@ -377,7 +392,7 @@ test('the bot asks for the channel first, then the number, and /delete starts ov
 
   const welcome = await say(undefined, { contact: { user_id: 77, phone_number: '96890000000' } })
   assert.ok(welcome.reply_markup.inline_keyboard[0][0].web_app)
-  assert.equal(called('setChatMenuButton').menu_button.type, 'web_app')
+  assert.match(called('setChatMenuButton').menu_button.web_app.url, /\?lang=fa$/)
   assert.equal(called('getChatMember'), undefined) // a recent yes is remembered
   assert.ok((await say('/world')).reply_markup.inline_keyboard[0][0].web_app)
 
@@ -399,10 +414,51 @@ test('the bot asks for the channel first, then the number, and /delete starts ov
 })
 test('the steps before the menu exist in all eight languages', () => {
   for (const code of botLanguages) {
-    const from = { message: { text: '/start', from: { id: 5, language_code: code }, chat: { id: 5, type: 'private' } } }
-    const text = gateText(from)
+    const text = gateText(code)
     for (const key of ['join', 'joinButton', 'joinedButton', 'notJoined', 'thanks', 'number', 'why', 'privacy', 'erased'])
       assert.ok(text[key]?.length > 5, code + ' ' + key)
     assert.ok(text.notJoined.length <= 200) // the limit of an alert
   }
+})
+test('every interface language has every main text, with the same blanks to fill', () => {
+  const blanks = (text) => (text.match(/\{\w+\}/g) || []).sort().join()
+  const main = Object.keys(messages.de)
+  assert.deepEqual(Object.keys(messages), botLanguages)
+  assert.ok(main.length > 130)
+  for (const code of botLanguages) {
+    for (const key of main) assert.ok(messages[code][key], code + ' ' + key)
+    for (const [key, text] of Object.entries(messages[code])) {
+      assert.ok(messages.en[key], code + ' has an unknown text ' + key)
+      assert.equal(blanks(text), blanks(messages.en[key]), code + ' ' + key)
+    }
+    for (const genre of Object.keys(genres)) assert.ok(genreName(genre, code))
+    assert.equal(new Set(listsFor(code).map((l) => listTitle(l, code))).size, listsFor(code).length)
+  }
+  assert.equal(translate('de', 'sumDownload'), messages.en.sumDownload)
+  assert.equal(translate('en', 'episodes', { n: '5' }), '5 episodes')
+  // Each text the components ask for exists.
+  for (const dir of ['app', 'app/components', 'app/composables'])
+    for (const file of fs.readdirSync(dir).filter((f) => /\.(vue|js)$/.test(f)))
+      for (const [, key] of fs.readFileSync(dir + '/' + file, 'utf8').matchAll(/\bt\('(\w+)'/g))
+        assert.ok(messages.en[key], file + ' asks for ' + key)
+  for (const [, key] of [...viewModes, ...voices]) assert.ok(messages.en[key])
+})
+test('the home page opens with shows in the interface language', async () => {
+  for (const code of botLanguages.filter((c) => c !== 'fa')) {
+    const home = await (await get('home?lang=' + code)).json()
+    assert.equal(home.picks.length, 3)
+    const shows = [...home.picks, ...home.popular].map((id) => home.items.find((s) => s.id === id))
+    assert.ok(shows.length >= 9, code)
+    assert.ok(shows.every((s) => s.language === code && s.cover && !s.explicit), code)
+    assert.ok(!shows.some((s) => /quran|القرآن|القران/i.test(s.title)), code)
+    assert.equal(
+      Object.values(home.counts).reduce((a, b) => a + b),
+      home.languages[code],
+    )
+  }
+  assert.equal((await (await get('home?lang=xx')).json()).popular.length, 0)
+  const mixed = await (await get('search?query=history&prefer=en')).json()
+  assert.ok(mixed.items.slice(0, 12).every((s) => s.language === 'en'))
+  const persian = await (await get('search?query=history&prefer=es')).json()
+  assert.equal(persian.total, mixed.total)
 })

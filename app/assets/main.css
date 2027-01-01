@@ -92,7 +92,7 @@ small,
   min-height: 100dvh;
   background: var(--bg);
   color: var(--ink);
-  padding-right: var(--sidebar);
+  padding-inline-start: var(--sidebar);
   color-scheme: dark;
 }
 .shell.light {
@@ -109,11 +109,11 @@ small,
 aside {
   width: var(--sidebar);
   position: fixed;
-  right: 0;
+  inset-inline-start: 0;
   top: 0;
   bottom: 0;
   background: var(--panel);
-  border-left: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
   display: flex;
   flex-direction: column;
   padding: 26px 18px;
@@ -330,7 +330,7 @@ kbd {
   height: 100%;
   object-fit: cover;
   object-position: 40% 45%;
-  right: auto;
+  inset-inline-start: auto;
 }
 .hero > img.alternate {
   object-position: center;
@@ -433,7 +433,7 @@ button[aria-pressed='true'],
 .slider {
   position: absolute;
   bottom: 22px;
-  left: 26px;
+  inset-inline-end: 26px;
   gap: 5px;
   background: #150f1ba6;
   backdrop-filter: blur(8px);
@@ -502,7 +502,7 @@ h2 {
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
-  text-align: right;
+  text-align: start;
 }
 .show-card strong {
   font-size: 1.07rem;
@@ -547,7 +547,7 @@ h2 {
 .quick {
   opacity: 0;
   position: absolute;
-  left: 10px;
+  inset-inline-end: 10px;
   bottom: 76px;
   box-shadow: 0 3px 15px #0006;
   background: #ff865f;
@@ -619,7 +619,7 @@ h2 {
 .collection:after {
   content: '';
   position: absolute;
-  left: -10%;
+  inset-inline-end: -10%;
   bottom: -58%;
   border-radius: 50%;
   height: 150%;
@@ -631,12 +631,12 @@ h2 {
 .collection:after {
   height: 131%;
   bottom: -52%;
-  left: -7%;
+  inset-inline-end: -7%;
 }
 .collection svg {
   position: absolute;
   bottom: 10%;
-  left: 4%;
+  inset-inline-end: 4%;
   width: 32%;
   height: 68%;
   color: var(--color);
@@ -671,7 +671,7 @@ h2 {
   color: hsl(var(--shade) 78% 68%);
 }
 .genres small {
-  margin-right: auto;
+  margin-inline-start: auto;
 }
 .genres a:hover,
 .episode-play:hover {
@@ -689,7 +689,8 @@ h2 {
 .sort select {
   appearance: none;
   outline-offset: 1px;
-  padding: 0 12px 0 35px;
+  padding-block: 0;
+  padding-inline: 12px 35px;
   width: 100%;
   border-radius: inherit;
 }
@@ -700,7 +701,7 @@ h2 {
 .sort:after {
   content: '';
   position: absolute;
-  left: 15px;
+  inset-inline-end: 15px;
   top: 16px;
   width: 7px;
   height: 7px;
@@ -762,7 +763,7 @@ h2 {
 }
 .info h1 {
   margin: 10px 0;
-  text-align: right;
+  text-align: start;
 }
 .info .buttons {
   margin-top: 22px;
@@ -783,7 +784,7 @@ h2 {
   display: grid;
   justify-items: start;
   flex: 1;
-  text-align: right;
+  text-align: start;
   overflow-wrap: anywhere;
 }
 .episode-name small {
@@ -1092,7 +1093,7 @@ footer a:hover {
     height: 42px;
   }
   .slider {
-    left: 12px;
+    inset-inline-end: 12px;
     bottom: 14px;
     gap: 3px;
   }
@@ -1159,7 +1160,7 @@ footer a:hover {
   }
   .episode .artwork {
     width: 44px;
-    margin-left: 6px;
+    margin-inline-end: 6px;
   }
   .episode-name {
     font-size: 0.94rem;
@@ -1257,7 +1258,7 @@ footer a:hover {
   .slider {
     bottom: 32px;
     background: none;
-    left: 14px;
+    inset-inline-end: 14px;
     padding: 0;
   }
   .slider button:not(.dot) {
@@ -1314,7 +1315,7 @@ footer a:hover {
   }
   .slider {
     gap: 1px;
-    left: 8px;
+    inset-inline-end: 8px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1379,7 +1380,7 @@ footer a:hover {
 .rank {
   position: absolute;
   top: 8px;
-  right: 8px;
+  inset-inline-start: 8px;
   direction: ltr;
   background: #111117e8;
   color: white;
@@ -1501,7 +1502,7 @@ body:has(.subtitle-dialog[open]) {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  text-align: right;
+  text-align: start;
 }
 .sub-body {
   min-width: 0;
@@ -1771,12 +1772,12 @@ body:has(.subtitle-dialog[open]) {
   .sub-bar .sort select,
   .filters .sort select {
     font-size: 0.78rem;
-    padding-right: 7px;
-    padding-left: 25px;
+    padding-inline-start: 7px;
+    padding-inline-end: 25px;
   }
   .sub-bar .sort:after,
   .filters .sort:after {
-    left: 10px;
+    inset-inline-end: 10px;
   }
 }
 
@@ -1929,4 +1930,62 @@ body:has(.subtitle-dialog[open]) {
     padding: 9px 10px;
     gap: 7px;
   }
+}
+
+/* The hero is drawn for right-to-left text. Left-to-right languages get its mirror image. */
+[dir='ltr'] .hero:before,
+[dir='ltr'] .hero > img:not(.alternate) {
+  transform: scaleX(-1);
+}
+.hero h1 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.hero.long h1 {
+  font-size: clamp(1.9rem, 2.9vw, 3.1rem);
+  line-height: 1.25;
+}
+.hero.waiting {
+  background: var(--surface);
+}
+/* Wide letter spacing suits the Persian font only. */
+[dir='ltr'] h1 {
+  letter-spacing: -0.025em;
+}
+.language {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 6px;
+  color: var(--muted);
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+.language select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+}
+.language select option {
+  color: #201e25;
+  background: #fff;
+}
+.language:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  border-radius: 12px;
+}
+@media (max-width: 520px) {
+  .hero.long h1 {
+    max-width: 64%;
+    font-size: 1.72rem;
+  }
+}
+.side-group i {
+  flex: none;
 }

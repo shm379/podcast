@@ -1,9 +1,10 @@
 <script setup>
 import { viewModes } from '../../shared/caption-view.mjs'
 const { mode } = useCaptionView()
+const { t } = useLanguage()
 </script>
 <template>
-  <div class="view-picker" role="group" aria-label="نمایش زیرنویس یا ترجمه">
+  <div class="view-picker" role="group" :aria-label="t('captionsFull')">
     <button
       v-for="[key, label] in viewModes"
       :key="key"
@@ -11,7 +12,7 @@ const { mode } = useCaptionView()
       :aria-pressed="mode === key"
       @click="mode = key"
     >
-      {{ label }}
+      {{ t(label) }}
     </button>
   </div>
 </template>

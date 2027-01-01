@@ -96,6 +96,7 @@ export const useVoiceSpeaking = () => state().speaking
 // Reads the translation of one episode aloud over the original. The queue is worked off whenever the
 // position moves, so it also runs while the page is behind another tab.
 export function usePersianVoice({ cues, read, time, playing, rate, wanted }) {
+  const { t } = useLanguage()
   const s = state()
   const available = computed(() => supported && wanted.value)
   const active = computed(() => available.value && s.on.value)
@@ -149,7 +150,7 @@ export function usePersianVoice({ cues, read, time, playing, rate, wanted }) {
       if (e.message !== 'stopped') {
         quit()
         s.on.value = false
-        s.issue.value = 'صدای فارسی بارگیری یا اجرا نشد. اینترنت و حافظهٔ دستگاه را بررسی کنید.'
+        s.issue.value = t('voiceFail')
       }
     }
     busy = false
@@ -202,7 +203,7 @@ export function usePersianVoice({ cues, read, time, playing, rate, wanted }) {
             if (e.message === 'stopped') return
             quit()
             s.on.value = false
-            s.issue.value = 'صدای فارسی بارگیری نشد. اینترنت را بررسی کنید و دوباره بزنید.'
+            s.issue.value = t('voiceFailLoad')
           },
         )
       }

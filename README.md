@@ -1,6 +1,6 @@
-# NabuCast | پادکست‌های ایران و جهان
+# NabuCast | Podcasts of the world
 
-A multilingual podcast directory with a Persian right-to-left interface and Telegram Mini App. Browse 22 categories, explore 24 curated collections and search by show or creator. Listening history, playback position, bookmarks, theme and followed shows are local to the current browser profile. No Telegram identity is required to browse.
+A multilingual podcast directory and Telegram Mini App. The interface is in English by default and also in Persian, Arabic, Turkish, Spanish, French, German and Russian. Browse 22 categories, explore 24 curated collections and search by show or creator. Listening history, playback position, bookmarks, theme and followed shows are local to the current browser profile. No Telegram identity is required to browse.
 
 - [Open NabuCast](https://cast.nabuxai.com)
 - [Creator studio](https://cast.nabuxai.com/app/)
@@ -22,11 +22,17 @@ npm start
 
 The default port is 3000. Set PORT for the Node server. Deploy dist/server/index.js as an ES module Worker or run npm start behind HTTPS. The frontend calls same-origin /api endpoints. Serving .output/public alone will leave the directory and bot unavailable. The older Laravel tree is separate. A Laravel installation can link to this app using PUBLIC_APP_URL. Its optional Mix toolchain uses npm run mix:install and npm run mix:build.
 
+## Interface languages
+
+The list is in `shared/interface.mjs` and the texts are in `shared/i18n`, one file per language. A new text goes into all eight files. Texts of the detailed captions panel exist in English, Persian and Arabic, and the other languages show the English ones. The tests check that no text or blank is missing. English is the default and the language of the browser is not consulted. The listener chooses in the header, and a link can choose with `?lang=fa`, which is how the bot opens the app in the language of the chat.
+
+Persian opens with its editorial picks and all collections. Any other language opens with the top of the charts in that language and the eight international collections, and its topics start with shows in that language. Captions are translated into the interface language unless the listener chooses another one.
+
 ## Telegram
 
 Set TELEGRAM_BOT_TOKEN in the server secret store and PUBLIC_APP_URL to the public HTTPS origin without a trailing slash. Never prefix the secret with NUXT_PUBLIC or commit credentials. Configure the bot once using npm run bot:setup from an environment with the same secret. This sets commands, the chat menu and the secret-checked webhook at /api/telegram. Use npm run bot:poll only on a development bot with no active webhook. Rotate the token in BotFather if exposed, update the secret and repeat setup.
 
-The bot answers in Persian, English, Arabic, Turkish, Spanish, French, German or Russian. It starts in the user's Telegram language and /language changes it. Commands include /start, /world, /genres, /lists, /random, /language and /search followed by text. Plain text searches work in private chats. Links use a query parameter so Telegram can supply its own launch fragment. The app does not accept the launch fragment as proof of identity.
+The bot starts in English and offers Persian, Arabic, Turkish, Spanish, French, German and Russian under its first message. /language changes it later. `npm run bot:photo` sets the profile photo from `assets/bot-photo.jpg`, which is drawn in the SVG next to it. Commands include /start, /world, /genres, /lists, /random, /language and /search followed by text. Plain text searches work in private chats. Links use a query parameter so Telegram can supply its own launch fragment. The app does not accept the launch fragment as proof of identity.
 
 Phone verification is on when the webhook host has a user store. Bind a key-value store as NABUCAST_USERS on a Worker, or set NABUCAST_USERS_FILE to a writable private path for the Node server. The bot then answers every private message with a share-contact button until the sender shares the number of their own Telegram account, and keeps the Telegram ID with that number. Without a store the bot answers as before. The Mini App itself stays open to anyone with the link.
 
@@ -36,7 +42,7 @@ Set NABUCAST_CHANNEL (for example @mrchatgpt_ir) to ask for membership of that c
 
 ## Listening with captions
 
-Captions and their translation start by themselves when an episode plays and stay on for every episode. The captions panel turns them off, changes the spoken language or the translation language (Persian by default; a show already in that language is only transcribed) and remembers these choices. If the browser asks sites to save data and no model is stored yet, one tap starts them.
+Captions and their translation start by themselves when an episode plays and stay on for every episode. The captions panel turns them off, changes the spoken language or the translation language (the interface language by default; a show already in that language is only transcribed) and remembers these choices. If the browser asks sites to save data and no model is stored yet, one tap starts them.
 
 The app streams the publisher's MP3 a second time to a dedicated worker using mpg123-decoder. Transcription starts at the listener's position, follows jumps and skips stretches that are already done; the file is always decoded from its first byte so that times stay exact. CORS, redirects, dynamic ads and network access vary by publisher, and an episode whose audio may not be read has no automatic captions. The listener can supply an MP3 or import timed SRT/VTT instead. Other browser-decodable local formats are limited to 24 MB and 30 minutes. Use the time offset to align a different edition.
 

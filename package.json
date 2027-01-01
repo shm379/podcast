@@ -15,6 +15,7 @@
     "typecheck": "nuxt typecheck",
     "catalog:build": "python3 scripts/catalog.py",
     "bot:setup": "node scripts/telegram.mjs setup",
+    "bot:photo": "node scripts/telegram.mjs photo",
     "bot:poll": "node scripts/telegram.mjs poll",
     "mix:install": "npm ci --prefix tools/mix --legacy-peer-deps --ignore-scripts",
     "mix:dev": "npm --prefix tools/mix run dev",

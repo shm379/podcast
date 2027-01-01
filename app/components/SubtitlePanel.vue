@@ -13,9 +13,7 @@ import {
   Search,
   Speech,
 } from 'lucide-vue-next'
-import { fa } from '../../shared/lists.mjs'
 import { asrLanguage, packs } from '../../shared/asr-languages.mjs'
-import { languageName } from '../../shared/languages.mjs'
 import {
   chromeTranslate,
   currentCue,
@@ -41,6 +39,7 @@ const props = defineProps({
 })
 const open = defineModel('open', { type: Boolean, default: false })
 const emit = defineEmits(['seek', 'toggle'])
+const { lang, t, num, percent, languageName } = useLanguage()
 const dialog = ref(),
   transcript = ref(),
   audioFile = ref(),
@@ -48,7 +47,7 @@ const dialog = ref(),
 const episode = props.track.episode
 const textKey = captionsKey(props.track)
 // The listener's choices hold for every episode. Captions and translation are on from the start.
-const settings = reactive({ on: true, target: 'fa', mode: 'local', enhanced: true })
+const settings = reactive({ on: true, target: lang.value, mode: 'local', enhanced: true })
 try {
   Object.assign(settings, JSON.parse(localStorage.getItem('nabucast:captions')))
 } catch {}
@@ -125,10 +124,10 @@ const visible = computed(() => {
 const stageMessage = computed(
   () =>
     ({
-      source: 'در حال بررسی دسترسی صدا',
-      decode: 'در حال آماده‌سازی فایل',
-      model: 'در حال دریافت و آماده‌سازی مدل TinyASR',
-      speech: 'در حال تبدیل گفتار روی دستگاه',
+      source: t('stageSource'),
+      decode: t('stageDecode'),
+      model: t('stageModel'),
+      speech: t('stageSpeech'),
     })[stage.value],
 )
 // 'held' waits for one tap, because the listener's browser asks sites to save data.
@@ -151,7 +150,7 @@ let working = null,
   dirty = false,
   timer
 function compare(a, b) {
-  return languageName(a).localeCompare(languageName(b), 'fa')
+  return languageName(a).localeCompare(languageName(b), lang.value)
 }
 function showLine() {
   if (!open.value || !follow.value || filter.value) return
@@ -165,6 +164,8 @@ function showLine() {
       el.clientHeight / 2
   }
 }
+// Choosing another interface language moves the captions with it.
+watch(lang, (code) => (target.value = code))
 watch([active, follow], () => nextTick(showLine))
 watch(open, (value) => {
   if (value) {
@@ -235,7 +236,7 @@ function save() {
     offset: offset.value,
   }).then((done) => {
     if (done) kept.value = true
-    else if (!disposed) notice.value = 'فضای کافی برای نگه داشتن متن نیست. فایل زیرنویس را دریافت کنید.'
+    else if (!disposed) notice.value = t('noSpace')
   })
 }
 async function remove() {
@@ -245,7 +246,7 @@ async function remove() {
   auto.value = 'off'
   await removeText(textKey)
   kept.value = false
-  notice.value = 'متن و ترجمهٔ این قسمت از این دستگاه پاک شد. تا زیرنویس را دوباره روشن نکنید ساخته نمی‌شود.'
+  notice.value = t('removed')
 }
 function replace(rows) {
   cues.value = rows
@@ -286,13 +287,13 @@ function failure(code) {
   issue.value =
     {
       source:
-        'مرورگر نتوانست صدای ناشر را برای پردازش بخواند. دسترسی ناشر یا شبکه را بررسی کنید یا فایل صوتی خود را انتخاب کنید.',
-      model: 'بارگیری مدل انجام نشد. اتصال اینترنت و پشتیبانی WebAssembly را در مرورگر به‌روز بررسی کنید.',
-      format: 'این صدا به صورت MP3 خوانده نشد. فایل صوتی یا زیرنویس را انتخاب کنید.',
-      speech: 'پردازش متوقف شد. از فایل MP3 یا حالت سریع استفاده کنید.',
-      decode: 'این فایل قابل خواندن نیست یا برای حافظهٔ این دستگاه بزرگ است. نسخهٔ MP3 را امتحان کنید.',
-      empty: 'گفتاری شناسایی نشد. زبان برنامه را بررسی کنید.',
-    }[code] || 'پردازش در این مرورگر ممکن نشد.'
+        t('failSource'),
+      model: t('failModel'),
+      format: t('failFormat'),
+      speech: t('failSpeech'),
+      decode: t('failDecode'),
+      empty: t('failEmpty'),
+    }[code] || t('failOther')
   translateNext()
 }
 // Keeps the transcript ahead of the listener: starts where they are, follows their jumps and
@@ -328,14 +329,14 @@ const { mode: view, auto: autoWindow, opensItself } = useCaptionView()
 const lineTranslation = computed(() => translation(line.value))
 const overlayRows = computed(() => viewRows(view.value, line.value?.text, lineTranslation.value))
 const waitingNote = computed(() =>
-  stage.value === 'speech' ? 'زیرنویس تا چند لحظهٔ دیگر می‌آید…' : 'در حال آماده کردن زیرنویس…',
+  stage.value === 'speech' ? t('waitLine') : t('waitCaptions'),
 )
 // What the floating window says while it has no line to show.
 const idleNote = computed(() => {
-  if (!shown.value) return 'زیرنویس خاموش است'
+  if (!shown.value) return t('idleOff')
   if (cues.value.length) return ''
   if (issue.value) return issue.value
-  return stage.value ? waitingNote.value : 'زیرنویس این قسمت هنوز آماده نیست'
+  return stage.value ? waitingNote.value : t('idleNotReady')
 })
 const voice = usePersianVoice({
   cues,
@@ -440,7 +441,7 @@ async function startSpeech(file, start) {
         else {
           live = null
           stopSpeech()
-          notice.value = 'تبدیل گفتار کامل شد.'
+          notice.value = t('speechDone')
           save()
           translateNext()
         }
@@ -472,7 +473,7 @@ function upload(event, type) {
   if (!file) return
   if (type === 'audio') return startSpeech(file)
   if (file.size > 4 * 1024 * 1024) {
-    issue.value = 'فایل زیرنویس باید کوچک‌تر از ۴ مگابایت باشد.'
+    issue.value = t('fileTooBig')
     return
   }
   const mine = ++job
@@ -493,7 +494,7 @@ function upload(event, type) {
       translateNext()
     })
     .catch(() => {
-      issue.value = 'زمان‌بندی معتبری در فایل SRT یا VTT پیدا نشد.'
+      issue.value = t('badFile')
     })
 }
 function download() {
@@ -556,8 +557,8 @@ function translationFailed(mine) {
   }
   paused.value = true
   translationIssue.value = local
-    ? 'مدل ترجمه بارگیری یا اجرا نشد. حافظه و اینترنت دستگاه را بررسی کنید.'
-    : 'این جفت زبان در مرورگر آماده نیست. ترجمهٔ محلی یا پیوند Google Translate را امتحان کنید.'
+    ? t('translateFailLocal')
+    : t('translateFailChrome')
 }
 // Takes one job at a time, so a jump of the listener changes what comes next.
 async function translateNext() {
@@ -658,7 +659,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <button v-if="!open && auto === 'held' && playing && settings.on" class="subtitle-live" @click="release">
-    <bdi>مرورگرتان روی صرفه‌جویی داده است. برای شروع زیرنویس و ترجمه بزنید (بار اول حدود ۸۵ مگابایت).</bdi>
+    <bdi>{{ t('saver') }}</bdi>
   </button>
   <button v-else-if="!open && voiceIssue" class="subtitle-live" @click="open = true">
     <bdi>{{ voiceIssue }}</bdi>
@@ -667,7 +668,7 @@ onBeforeUnmount(() => {
     v-else-if="shown && !open && line"
     class="subtitle-live"
     @click="open = true"
-    aria-label="باز کردن متن هم‌زمان"
+    :aria-label="t('openTranscript')"
   >
     <bdi v-for="(row, i) in overlayRows" :key="i" dir="auto">{{ row.text }}</bdi>
   </button>
@@ -681,30 +682,30 @@ onBeforeUnmount(() => {
   <dialog
     ref="dialog"
     class="subtitle-dialog"
-    aria-label="متن و زیرنویس"
+    :aria-label="t('captionsFull')"
     @cancel.prevent="open = false"
     @close="open = false"
   >
     <div class="sub-head">
       <Captions />
       <div>
-        <h2>متن و زیرنویس</h2>
+        <h2>{{ t('captionsFull') }}</h2>
         <small dir="auto">{{ episode.title }}</small>
       </div>
-      <button class="icon" @click="open = false" aria-label="بستن"><X /></button>
+      <button class="icon" @click="open = false" :aria-label="t('close')"><X /></button>
     </div>
     <div class="sub-body">
       <div class="sub-bar">
         <button :aria-pressed="shown" @click="toggleCaptions">
-          <Captions />{{ shown ? 'زیرنویس روشن' : 'زیرنویس خاموش' }}
+          <Captions />{{ shown ? t('captionsOn') : t('captionsOff') }}
         </button>
         <template v-if="cues.length">
           <button @click="advanced = !advanced">
-            <FileUp />{{ advanced ? 'بستن تنظیمات' : 'منبع و ترجمه' }}
+            <FileUp />{{ advanced ? t('closeSettings') : t('sourceSettings') }}
           </button>
-          <button @click="download"><Download />دریافت</button>
+          <button @click="download"><Download />{{ t('download') }}</button>
           <div class="sort">
-            <select aria-label="قالب فایل" v-model="format">
+            <select :aria-label="t('fileFormat')" v-model="format">
               <option value="srt">SRT</option>
               <option value="vtt">VTT</option>
               <option value="txt">TXT</option>
@@ -715,80 +716,75 @@ onBeforeUnmount(() => {
       <div class="sub-bar">
         <CaptionViewPicker />
         <label v-if="opensItself" class="sub-check"
-          ><input type="checkbox" v-model="autoWindow" />با رفتن به تب دیگر پنجرهٔ شناور باز شود</label
+          ><input type="checkbox" v-model="autoWindow" />{{ t('autoWindow') }}</label
         >
       </div>
       <div v-if="voiceAvailable" class="sub-voice">
         <div class="sub-bar">
           <button :aria-pressed="voiceOn" @click="voice.toggle">
             <LoaderCircle v-if="voiceLoading" class="spin" /><Speech v-else />{{
-              voiceOn ? 'صدای فارسی روشن' : 'خواندن ترجمه با صدای فارسی'
+              voiceOn ? t('voiceIsOn') : t('readAloud')
             }}
           </button>
           <div class="sort">
-            <select v-model="voiceName" aria-label="گوینده">
-              <option v-for="[id, label] in voice.voices" :key="id" :value="id">{{ label }}</option>
+            <select v-model="voiceName" :aria-label="t('speaker')">
+              <option v-for="[id, label] in voice.voices" :key="id" :value="id">{{ t(label) }}</option>
             </select>
           </div>
-          <span v-if="voiceMB" role="status">{{ fa(voiceMB) }} از حدود ۳۹ مگابایت</span>
+          <span v-if="voiceMB" role="status">{{ t('voiceProgress', { n: num(voiceMB) }) }}</span>
         </div>
         <p v-if="voiceIssue" class="sub-error" role="alert">{{ voiceIssue }}</p>
         <p v-if="voiceSlow" class="muted" role="status">
-          ساخت صدا روی این دستگاه از پخش عقب می‌ماند، پس بعضی سطرها خوانده نمی‌شود.
+          {{ t('voiceSlow') }}
         </p>
         <small
-          >ترجمه روی همین دستگاه خوانده می‌شود و صدای اصلی هنگام خواندن کم می‌شود. بار اول حدود ۴۰ مگابایت
-          دریافت می‌شود. صدا:
+          >{{ t('voiceAbout') }}
           <a
             href="https://huggingface.co/alitaherimotlagh/cilla-mini-fa-en"
             target="_blank"
             rel="noopener noreferrer"
             >Cilla Mini</a
           >
-          از Cilla AI، با مجوز
+          {{ t('voiceLicence') }}
           <a
             href="https://creativecommons.org/licenses/by-nc/4.0/"
             target="_blank"
             rel="noopener noreferrer license"
             >CC BY-NC 4.0</a
           >
-          و فقط برای استفادهٔ غیرتجاری.</small
+          {{ t('voiceTerms') }}</small
         >
       </div>
       <div v-if="!cues.length || advanced" class="sub-settings">
         <p>
-          زیرنویس و ترجمه هنگام پخش خودکار ساخته می‌شود و روی همین دستگاه می‌ماند، پس هر قسمت یک بار پردازش
-          می‌شود.
+          {{ t('autoNote') }}
         </p>
         <div v-if="kept" class="sub-bar">
-          <button @click="remove">پاک کردن متن این قسمت از دستگاه</button>
+          <button @click="remove">{{ t('removeText') }}</button>
         </div>
         <label class="sub-field"
-          >زبان گفتار
+          >{{ t('spokenLanguage') }}
           <div class="sort">
-            <select v-model="source" aria-label="زبان گفتار">
+            <select v-model="source" :aria-label="t('spokenLanguage')">
               <option v-for="code in audioLanguages" :key="code" :value="code">
-                {{ languageName(code, true) }}{{ packs[code] ? '' : ' · فقط متن' }}
+                {{ languageName(code, true) }}{{ packs[code] ? '' : ' · ' + t('textOnly') }}
               </option>
             </select>
           </div>
         </label>
         <label class="sub-check"
-          ><input type="checkbox" v-model="settings.enhanced" :disabled="!!stage" />دقت بیشتر و اصلاح
-          نگارشی</label
+          ><input type="checkbox" v-model="settings.enhanced" :disabled="!!stage" />{{ t('enhanced') }}</label
         >
         <p v-if="canRecognize">
-          TinyASR برای {{ fa(Object.keys(packs).length) }} زبان روی همین دستگاه اجرا می‌شود. برای بار اول حدود
-          ۳۵ تا ۴۳ مگابایت مدل دریافت می‌شود و صدای هر قسمت یک بار هم برای ساخت متن خوانده می‌شود. صدای فایل
-          محلی شما ارسال نمی‌شود.
+          {{ t('modelNote', { n: num(Object.keys(packs).length) }) }}
         </p>
-        <p v-else>برای این زبان مدل TinyASR نداریم. زبان گفتار را تغییر دهید یا زیرنویس را وارد کنید.</p>
+        <p v-else>{{ t('noModel') }}</p>
         <div class="sub-bar">
           <button class="primary" v-if="canRecognize" :disabled="!!stage" @click="startSpeech()">
-            <Captions />{{ cues.length ? 'ساخت دوبارهٔ متن از ابتدا' : 'ساخت متن این قسمت' }}
+            <Captions />{{ cues.length ? t('rebuild') : t('build') }}
           </button>
-          <button v-if="canRecognize" :disabled="!!stage" @click="audioFile.click()">فایل صوتی من</button>
-          <button :disabled="!!stage" @click="textFile.click()">ورود SRT یا VTT</button>
+          <button v-if="canRecognize" :disabled="!!stage" @click="audioFile.click()">{{ t('myAudio') }}</button>
+          <button :disabled="!!stage" @click="textFile.click()">{{ t('importFile') }}</button>
         </div>
         <input
           type="file"
@@ -805,17 +801,16 @@ onBeforeUnmount(() => {
           @change="upload($event, 'text')"
         />
         <small
-          >پخش مستقیم برای پردازش به MP3 و اجازهٔ خواندن ناشر نیاز دارد. برای قسمت‌های طولانی فایل MP3 انتخاب
-          کنید. ساخت متن جدید جای متن باز را می‌گیرد.</small
+          >{{ t('streamNote') }}</small
         >
         <label class="sub-field" v-if="cues.length"
-          >تنظیم زمان زیرنویس به ثانیه
+          >{{ t('offset') }}
           <input type="number" v-model.number="offset" min="-3600" max="3600" step=".5" @change="setOffset" />
         </label>
       </div>
       <div v-if="stage" class="sub-progress" role="status">
-        <LoaderCircle class="spin" /> {{ stageMessage }} {{ progress ? fa(progress) + '٪' : ''
-        }}<button @click="toggleCaptions">توقف</button>
+        <LoaderCircle class="spin" /> {{ stageMessage }} {{ percent(progress)
+        }}<button @click="toggleCaptions">{{ t('stop') }}</button>
       </div>
       <p v-if="issue" role="alert" class="sub-error">{{ issue }}</p>
       <p v-if="notice" class="muted" role="status">{{ notice }}</p>
@@ -833,60 +828,59 @@ onBeforeUnmount(() => {
           <div class="sub-bar">
             <Languages />
             <div class="sort">
-              <select v-model="target" aria-label="ترجمه به">
-                <option :value="source">بدون ترجمه</option>
+              <select v-model="target" :aria-label="t('translateTo')">
+                <option :value="source">{{ t('noTranslation') }}</option>
                 <option v-for="code in allTargets" :value="code" :key="code">
                   {{ languageName(code, true) }}
                 </option>
               </select>
             </div>
             <div class="sort">
-              <select v-model="mode" aria-label="موتور ترجمه" @change="settings.mode = mode">
-                <option value="local">مدل محلی TinyTranslate</option>
+              <select v-model="mode" :aria-label="t('engine')" @change="settings.mode = mode">
+                <option value="local">{{ t('localEngine') }}</option>
                 <option value="chrome">Google Chrome</option>
               </select>
             </div>
           </div>
           <template v-if="wanted">
             <small v-if="engine === 'local'"
-              >TinyTranslate ۸۲ زبان دارد و متن را روی همین دستگاه ترجمه می‌کند. بار اول حدود ۴۵ مگابایت و
-              برای هر زبان تازه حدود ۱۰ مگابایت دریافت می‌شود. ترجمهٔ هر سطر پس از رسیدن سطرهای بعدی اصلاح
-              می‌شود.</small
+              >{{ t('localEngineNote') }}</small
             >
             <small v-else>{{
-              (mode === 'local' ? 'TinyTranslate این دو زبان را ندارد. ' : '') +
+              (mode === 'local' ? t('localMissing') + ' ' : '') +
               (chromeStatus === 'unavailable'
-                ? 'ترجمهٔ داخلی Chrome برای این دستگاه یا زبان‌ها فعال نیست. از لینک گوگل استفاده کنید.'
+                ? t('chromeOff')
                 : chromeStatus === 'available'
-                  ? 'ترجمهٔ داخلی گوگل روی این دستگاه آماده است.'
-                  : 'Chrome ممکن است بستهٔ زبان را دانلود کند.')
+                  ? t('chromeReady')
+                  : t('chromeMay'))
             }}</small>
             <div class="sub-bar">
-              <LoaderCircle v-if="translating" class="spin" />{{ modelMB ? fa(modelMB) + ' مگابایت · ' : ''
-              }}{{ fa(translatedCount) }} از {{ fa(cues.length) }} سطر ترجمه شده<button
+              <LoaderCircle v-if="translating" class="spin" />{{
+                modelMB ? t('megabytes', { n: num(modelMB) }) + ' · ' : ''
+              }}{{ t('translated', { n: num(translatedCount), total: num(cues.length) }) }}<button
                 v-if="translating || paused"
                 @click="pauseTranslation"
               >
-                {{ paused ? 'ادامهٔ ترجمه' : 'توقف ترجمه' }}
+                {{ paused ? t('resumeTranslation') : t('stopTranslation') }}
               </button>
             </div>
           </template>
           <a :href="googleLink(cues[selected].text, source, target)" target="_blank" rel="noopener noreferrer"
-            >باز کردن سطر انتخابی در Google Translate</a
+            >{{ t('openGoogle') }}</a
           >
-          <small>با باز کردن این پیوند فقط متن همان سطر برای گوگل فرستاده می‌شود.</small>
+          <small>{{ t('googleNote') }}</small>
           <p v-if="translationIssue" class="sub-error" role="alert">{{ translationIssue }}</p>
         </div>
         <div class="sub-bar">
           <label class="sub-find"
             ><Search /><input
               type="search"
-              placeholder="جست‌وجو در متن"
+              :placeholder="t('searchText')"
               v-model="filter"
-              aria-label="جست‌وجو در متن"
+              :aria-label="t('searchText')"
           /></label>
           <button :aria-pressed="follow" @click="follow = !follow">
-            {{ follow ? 'همگام با پخش' : 'دنبال کردن پخش' }}
+            {{ follow ? t('followingPlayback') : t('followPlayback') }}
           </button>
         </div>
         <div
@@ -915,18 +909,18 @@ onBeforeUnmount(() => {
               {{ timeLabel(cues[i].start + offset) }}
             </button>
             <div v-if="edit === cues[i]" class="sub-edit">
-              <textarea v-model="change" dir="auto" aria-label="ویرایش گفتار" maxlength="900" />
+              <textarea v-model="change" dir="auto" :aria-label="t('editSpeech')" maxlength="900" />
               <textarea
                 v-model="correction"
                 dir="auto"
-                placeholder="ویرایش ترجمه"
-                aria-label="ویرایش ترجمه"
+                :placeholder="t('editTranslation')"
+                :aria-label="t('editTranslation')"
                 maxlength="1000"
               />
               <div class="sub-bar">
-                <button @click="applyEdit"><Check />ثبت</button
-                ><button @click="change = polish(cues[i].raw, source)">اصلاح متن</button
-                ><button @click="edit = null">انصراف</button>
+                <button @click="applyEdit"><Check />{{ t('save') }}</button
+                ><button @click="change = polish(cues[i].raw, source)">{{ t('tidy') }}</button
+                ><button @click="edit = null">{{ t('cancel') }}</button>
               </div>
             </div>
             <button v-else class="sub-line" @click="emit('seek', Math.max(0, cues[i].start + offset))">
@@ -934,14 +928,14 @@ onBeforeUnmount(() => {
                 translation(cues[i])
               }}</bdi>
             </button>
-            <button class="icon" @click="editLine(i)" aria-label="ویرایش متن و ترجمه"><Pencil /></button>
+            <button class="icon" @click="editLine(i)" :aria-label="t('editLine')"><Pencil /></button>
           </article>
-          <p v-if="!visible.length">چیزی پیدا نشد.</p>
+          <p v-if="!visible.length">{{ t('nothingInText') }}</p>
         </div>
       </template>
     </div>
     <div class="sub-foot">
-      <button class="main-play" @click="emit('toggle')" :aria-label="playing ? 'مکث' : 'پخش'">
+      <button class="main-play" @click="emit('toggle')" :aria-label="playing ? t('pause') : t('play')">
         <component :is="playing ? Pause : Play" fill="currentColor" />
       </button>
       <input
@@ -950,7 +944,7 @@ onBeforeUnmount(() => {
         :max="duration"
         :value="position"
         dir="ltr"
-        aria-label="زمان قسمت"
+        :aria-label="t('position')"
         @input="emit('seek', +$event.target.value)"
       />
       <span dir="ltr">{{ timeLabel(position) }}</span>

@@ -14,6 +14,7 @@ const props = defineProps({
 const emit = defineEmits(['toggle', 'jump'])
 const opened = defineModel('opened', { type: Boolean, default: false })
 const { mode, auto, kind } = useCaptionView()
+const { lang, t } = useLanguage()
 const host = shallowRef(),
   video = ref(),
   held = ref({ text: '', translation: '' })
@@ -35,8 +36,8 @@ let pip, canvas, primer
 
 function dress(target) {
   const doc = target.document
-  doc.documentElement.lang = 'fa'
-  doc.documentElement.dir = 'rtl'
+  doc.documentElement.lang = lang.value
+  doc.documentElement.dir = document.documentElement.dir
   doc.title = props.title
   for (const node of document.querySelectorAll('style, link[rel="stylesheet"]')) {
     const copy = doc.importNode(node, true)
@@ -161,18 +162,18 @@ defineExpose({ kind, toggle: () => (opened.value ? hide() : show()) })
           <button
             v-if="voice?.available"
             type="button"
-            aria-label="صدای فارسی"
-            title="خواندن ترجمه با صدای فارسی"
+            :aria-label="t('persianVoice')"
+            :title="t('readAloud')"
             :aria-pressed="voice.on"
             @click="voice.toggle()"
           >
             <LoaderCircle v-if="voice.loading" class="spin" /><Speech v-else />
           </button>
-          <button type="button" aria-label="۱۵ ثانیه عقب" @click="emit('jump', -15)"><RotateCcw /></button>
-          <button type="button" :aria-label="playing ? 'مکث' : 'پخش'" @click="emit('toggle')">
+          <button type="button" :aria-label="t('back15')" @click="emit('jump', -15)"><RotateCcw /></button>
+          <button type="button" :aria-label="playing ? t('pause') : t('play')" @click="emit('toggle')">
             <component :is="playing ? Pause : Play" fill="currentColor" />
           </button>
-          <button type="button" aria-label="۱۵ ثانیه جلو" @click="emit('jump', 15)"><RotateCw /></button>
+          <button type="button" :aria-label="t('forward15')" @click="emit('jump', 15)"><RotateCw /></button>
         </div>
       </div>
     </section>
