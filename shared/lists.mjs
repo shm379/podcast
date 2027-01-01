@@ -183,7 +183,6 @@ export const lists = [
   ],
 ].map(([slug, title, icon, color, ids]) => ({ slug, title, icon, color, ids }))
 export const byList = (slug) => lists.find((l) => l.slug === slug)
-export const fa = (n) => Number(n).toLocaleString('fa-IR')
 export function normalize(value = '') {
   return value
     .toLowerCase()
@@ -195,3 +194,28 @@ export function normalize(value = '') {
     .replace(/[٠-٩]/g, (d) => '٠١٢٣٤٥٦٧٨٩'.indexOf(d))
     .replace(/[\s\p{P}\p{M}\u200c\u200dـ]/gu, '')
 }
+// Topic names, in the order of the genre list.
+const topics = {
+  en: 'Stories|History|Mind & health|Books|Society & culture|Science & nature|True crime|Technology|Business|Film & TV|Sport|Comedy|Kids & family|Travel|Arts|Education|News & politics|Music|Languages|Faith|Leisure|Other topics',
+  ar: 'قصص|تاريخ|النفس والصحة|كتب وأدب|مجتمع وثقافة|علوم وطبيعة|جريمة وغموض|تقنية|اقتصاد وأعمال|سينما وتلفزيون|رياضة|كوميديا|أطفال وعائلة|سفر|فنون|تعليم|أخبار وسياسة|موسيقى|لغات|دين وروحانيات|ترفيه|مواضيع أخرى',
+  tr: 'Hikâyeler|Tarih|Psikoloji ve sağlık|Kitap ve edebiyat|Toplum ve kültür|Bilim ve doğa|Suç ve gizem|Teknoloji|Ekonomi ve iş|Sinema ve TV|Spor|Mizah|Çocuk ve aile|Seyahat|Sanat|Eğitim|Haber ve siyaset|Müzik|Diller|İnanç|Eğlence|Diğer konular',
+  es: 'Historias|Historia|Mente y salud|Libros|Sociedad y cultura|Ciencia y naturaleza|Crimen y misterio|Tecnología|Economía y negocios|Cine y TV|Deporte|Humor|Niños y familia|Viajes|Arte|Educación|Noticias y política|Música|Idiomas|Fe|Ocio|Otros temas',
+  fr: 'Récits|Histoire|Psychologie et santé|Livres|Société et culture|Science et nature|Crime et mystère|Technologie|Économie et affaires|Cinéma et télé|Sport|Humour|Enfants et famille|Voyage|Arts|Éducation|Actualité et politique|Musique|Langues|Spiritualité|Loisirs|Autres thèmes',
+  de: 'Geschichten|Geschichte|Psychologie & Gesundheit|Bücher|Gesellschaft & Kultur|Wissenschaft & Natur|True Crime|Technik|Wirtschaft|Film & TV|Sport|Comedy|Kinder & Familie|Reisen|Kunst|Bildung|Nachrichten & Politik|Musik|Sprachen|Glaube|Freizeit|Weitere Themen',
+  ru: 'Истории|История|Психология и здоровье|Книги|Общество и культура|Наука и природа|Криминал и тайны|Технологии|Экономика и бизнес|Кино и ТВ|Спорт|Юмор|Дети и семья|Путешествия|Искусство|Образование|Новости и политика|Музыка|Языки|Вера|Досуг|Другие темы',
+}
+export const genreName = (id, lang) => topics[lang]?.split('|')[Object.keys(genres).indexOf(id)] || genres[id]
+// The collections from other countries, in the order of the list above. The rest are Persian shows
+// and keep their Persian titles, so only the Persian interface offers them.
+const worldTitles = {
+  en: 'Around the world in headphones|Popular conversations|Science and ideas in many languages|History from several angles|News from several continents|International case files|Economics in everyday life|Listening practice for learners',
+  ar: 'حول العالم بالسماعات|حوارات رائجة|علوم وأفكار بعدة لغات|التاريخ من زوايا مختلفة|أخبار من عدة قارات|ملفات جنائية دولية|الاقتصاد في الحياة اليومية|تدريب على الاستماع لمتعلمي اللغات',
+  tr: 'Kulaklıkla dünya turu|Popüler sohbetler|Birçok dilde bilim ve fikir|Farklı açılardan tarih|Birkaç kıtadan haberler|Uluslararası dosyalar|Günlük hayatta ekonomi|Dil öğrenenler için dinleme',
+  es: 'La vuelta al mundo con auriculares|Conversaciones populares|Ciencia e ideas en varios idiomas|La historia desde varios ángulos|Noticias de varios continentes|Casos internacionales|Economía de cada día|Práctica de escucha para aprender idiomas',
+  fr: 'Le tour du monde au casque|Conversations populaires|Sciences et idées en plusieurs langues|L’histoire sous plusieurs angles|Nouvelles de plusieurs continents|Affaires internationales|L’économie au quotidien|Écouter pour apprendre une langue',
+  de: 'Mit Kopfhörern um die Welt|Beliebte Gespräche|Wissen und Ideen in vielen Sprachen|Geschichte aus mehreren Blickwinkeln|Nachrichten von mehreren Kontinenten|Internationale Kriminalfälle|Wirtschaft im Alltag|Hörübungen zum Sprachenlernen',
+  ru: 'Вокруг света в наушниках|Популярные беседы|Наука и идеи на разных языках|История с разных сторон|Новости с разных континентов|Международные дела|Экономика в повседневной жизни|Аудирование для изучающих языки',
+}
+const world = lists.slice(16)
+export const listsFor = (lang) => (lang === 'fa' ? lists : world)
+export const listTitle = (list, lang) => worldTitles[lang]?.split('|')[world.indexOf(list)] || list.title

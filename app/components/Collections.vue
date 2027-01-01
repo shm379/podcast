@@ -17,7 +17,7 @@ import {
   Lightbulb,
   Headphones,
 } from 'lucide-vue-next'
-import { fa } from '../../shared/lists.mjs'
+import { listTitle } from '../../shared/lists.mjs'
 const icons = {
   MoonStar,
   Route,
@@ -37,13 +37,14 @@ const icons = {
   Headphones,
 }
 defineProps({ items: Array })
+const { lang, t, num } = useLanguage()
 </script>
 <template>
   <div class="collections">
     <a v-for="l in items" :href="'#/list/' + l.slug" :key="l.slug" :class="['collection', l.color]">
       <component :is="icons[l.icon]" :stroke-width="1.45" />
-      <strong>{{ l.title }}</strong>
-      <small>{{ fa(l.ids.length) }} پادکست</small>
+      <strong>{{ listTitle(l, lang) }}</strong>
+      <small>{{ t('podcasts', { n: num(l.ids.length) }) }}</small>
     </a>
   </div>
 </template>

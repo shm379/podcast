@@ -72,13 +72,16 @@ function display(code, type, locale) {
     return ''
   }
 }
-export function languageName(code, native = false) {
+export function languageName(code, native = false, locale = 'en') {
   if (!code) return ''
-  const name = display(code, 'language', 'fa') || display(code, 'language', 'en') || isoNames[code] || code
+  const name = display(code, 'language', locale) || display(code, 'language', 'en') || isoNames[code] || code
   const own = native && display(code, 'language', code)
   return own && own !== name ? name + ' · ' + own : name
 }
-export const marketName = (code) => display(code.toUpperCase(), 'region', 'fa') || code.toUpperCase()
+export const marketName = (code, locale = 'en') =>
+  display(code.toUpperCase(), 'region', locale) || code.toUpperCase()
 export const popularLanguages = ['en', 'ar', 'es', 'fr', 'de', 'tr', 'ja', 'zh', 'ru', 'hi', 'ko', 'pt', 'it']
-export const sortedLanguages = (counts) =>
-  Object.keys(counts || {}).sort((a, b) => languageName(a).localeCompare(languageName(b), 'fa'))
+export const sortedLanguages = (counts, locale = 'en') =>
+  Object.keys(counts || {}).sort((a, b) =>
+    languageName(a, false, locale).localeCompare(languageName(b, false, locale), locale),
+  )

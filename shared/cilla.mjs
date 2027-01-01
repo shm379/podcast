@@ -9,10 +9,11 @@ export const files = {
   'voices/voice1.safetensors': '80b4b7f7dea49205386606e98eb70348adcc13a44883871cc7ed477a02111440',
   'voices/voice2.safetensors': '6848ebcbac3bb0de25e559cab22e537e6aeaef752fd367228bb4ba1bcea10428',
 }
+// The second value is the key of the name that is shown.
 export const voices = [
-  ['parisa', 'پریسا'],
-  ['voice1', 'صدای دوم'],
-  ['voice2', 'صدای سوم (بم)'],
+  ['parisa', 'parisa'],
+  ['voice1', 'voice1'],
+  ['voice2', 'voice2'],
 ]
 // config.yaml of the same revision, in the names the Phonon engine reads.
 export const config = {

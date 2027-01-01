@@ -3,7 +3,7 @@ import { readdirSync } from 'node:fs'
 import worker from '../dist/server/index.js'
 const get = (path) => worker.fetch(new Request('https://example.org' + path), {})
 const root = await (await get('/')).text()
-assert.match(root, /dir="rtl"/)
+assert.match(root, /lang="en"/)
 assert.match(root, /<title>NabuCast/)
 assert.match(root, /https:\/\/cast\.nabuxai\.com\//)
 const assets = [...root.matchAll(/(?:src|href)="(\/[^"]+)"/g)].map((m) => m[1])

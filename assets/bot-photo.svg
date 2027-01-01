@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff9468"/>
+      <stop offset="1" stop-color="#e2502c"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#sky)"/>
+  <g transform="translate(512 512) scale(1.14) translate(-512 -506)">
+  <!-- The NabuCast sound wave. -->
+  <g stroke="#fff" stroke-width="54" stroke-linecap="round">
+    <path d="M252 356v76M356 282v224M460 210v368M564 292v204M668 262v264M772 352v84"/>
+  </g>
+  <!-- Two caption lines: the original and its translation. -->
+  <g stroke-width="58" stroke-linecap="round">
+    <path d="M312 690h400" stroke="#2b1220"/>
+    <path d="M392 790h240" stroke="#2b1220" stroke-opacity=".55"/>
+  </g>
+  </g>
+</svg>

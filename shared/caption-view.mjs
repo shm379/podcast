@@ -1,8 +1,9 @@
+// The second value is the key of the button's text.
 // What the floating line and the floating window show: the original line, its translation, or both.
 export const viewModes = [
-  ['source', 'زیرنویس'],
-  ['translation', 'ترجمه'],
-  ['both', 'هر دو'],
+  ['source', 'viewSource'],
+  ['translation', 'viewTranslation'],
+  ['both', 'viewBoth'],
 ]
 export const viewMode = (value) => (viewModes.some(([key]) => key === value) ? value : 'translation')
 

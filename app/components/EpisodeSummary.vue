@@ -1,6 +1,5 @@
 <script setup>
 import { LoaderCircle, Sparkles } from 'lucide-vue-next'
-import { fa } from '../../shared/lists.mjs'
 import { mtCode, mtCodes, mtControl } from '../../shared/subtitles.mjs'
 import {
   canSummarize,
@@ -21,14 +20,9 @@ const props = defineProps({
   busy: Boolean,
 })
 const emit = defineEmits(['whole'])
-// A listener reads the summary in the language they chose for captions, or in the podcast's own.
-const language = computed(() =>
-  [props.target, props.source].includes('fa')
-    ? 'fa'
-    : mtCodes.includes(mtCode(props.target))
-      ? props.target
-      : 'en',
-)
+const { t, num, percent } = useLanguage()
+// A listener reads the summary in the language they chose for captions.
+const language = computed(() => (mtCodes.includes(mtCode(props.target)) ? props.target : 'en'))
 const key = computed(() => summaryKey(props.track.show, props.track.episode, language.value))
 const stage = ref(''),
   progress = ref(0),
@@ -44,10 +38,10 @@ let job = 0,
 const message = computed(
   () =>
     ({
-      english: 'در حال آماده کردن متن برای مدل',
-      model: 'در حال دریافت مدل خلاصه',
-      summary: 'در حال خواندن متن و نوشتن خلاصه',
-      translate: 'در حال ترجمهٔ خلاصه',
+      english: t('sumEnglish'),
+      model: t('sumModel'),
+      summary: t('sumWriting'),
+      translate: t('sumTranslate'),
     })[stage.value],
 )
 watch(
@@ -177,51 +171,49 @@ async function start() {
     else
       issue.value =
         {
-          english: 'ترجمهٔ متن برای مدل انجام نشد. اینترنت و حافظهٔ دستگاه را بررسی کنید.',
-          model: 'مدل خلاصه دریافت یا اجرا نشد. اینترنت و حافظهٔ دستگاه را بررسی کنید.',
-          translate: 'خلاصه آماده شد ولی ترجمه نشد. دوباره امتحان کنید.',
-        }[e.message] || 'خلاصه ساخته نشد. شاید حافظهٔ این دستگاه کافی نباشد.'
+          english: t('sumFailEnglish'),
+          model: t('sumFailModel'),
+          translate: t('sumFailTranslate'),
+        }[e.message] || t('sumFail')
   }
 }
 </script>
 <template>
-  <section v-if="offered" class="sub-translate sub-summary" aria-label="خلاصهٔ قسمت">
+  <section v-if="offered" class="sub-translate sub-summary" :aria-label="t('sumLabel')">
     <template v-if="summary">
-      <strong
-        >خلاصهٔ
-        {{ summary.part < 1 ? fa(Math.round(summary.part * 100)) + '٪ از این قسمت' : 'این قسمت' }}</strong
-      >
+      <strong>{{
+        summary.part < 1 ? t('sumPart', { n: num(Math.round(summary.part * 100)) }) : t('sumTitle')
+      }}</strong>
       <p v-if="summary.lead" dir="auto">{{ summary.lead }}</p>
       <ul v-if="summary.points.length">
         <li v-for="point in summary.points" :key="point" dir="auto">
           {{ point }}
         </li>
       </ul>
-      <small>این خلاصه را مدل روی دستگاه شما نوشته است و ممکن است اشتباه داشته باشد.</small>
+      <small>{{ t('sumNote') }}</small>
     </template>
     <div v-if="stage" class="sub-bar" role="status">
-      <LoaderCircle class="spin" />{{ message }} {{ progress ? fa(progress) + '٪' : ''
-      }}<button @click="stop">توقف</button>
+      <LoaderCircle class="spin" />{{ message }} {{ percent(progress)
+      }}<button @click="stop">{{ t('stop') }}</button>
     </div>
     <template v-else-if="!supported">
       <small
-        >خلاصه روی کارت گرافیک دستگاه ساخته می‌شود و این مرورگر آن را در اختیار سایت نمی‌گذارد. نسخهٔ تازهٔ
-        Chrome، Edge یا Safari را امتحان کنید.</small
+        >{{ t('sumNoGpu') }}</small
       >
     </template>
     <template v-else-if="readable">
       <div class="sub-bar">
         <button class="primary" :disabled="busy" @click="start">
-          <Sparkles />{{ summary ? 'خلاصهٔ دوباره' : 'خلاصهٔ این قسمت' }}
+          <Sparkles />{{ summary ? t('sumAgain') : t('sumTitle') }}
         </button>
-        <button v-if="!whole" :disabled="busy" @click="emit('whole')">اول ساخت متن کامل</button>
+        <button v-if="!whole" :disabled="busy" @click="emit('whole')">{{ t('sumWholeFirst') }}</button>
       </div>
-      <small v-if="busy">بعد از تمام شدن ساخت متن می‌توانید خلاصه بگیرید.</small>
+      <small v-if="busy">{{ t('sumBusy') }}</small>
       <small v-else-if="!whole">
-        متن {{ fa(Math.round(share * 100)) }}٪ این قسمت آماده است و خلاصه فقط همین بخش را در بر می‌گیرد.
+        {{ t('sumShare', { n: num(Math.round(share * 100)) }) }}
       </small>
       <small v-if="!summary">
-        بار اول حدود ۸۰۰ مگابایت دریافت می‌شود و روی دستگاه می‌ماند. متن جایی فرستاده نمی‌شود.
+        {{ t('sumDownload') }}
       </small>
     </template>
     <p v-if="issue" class="sub-error" role="alert">{{ issue }}</p>
