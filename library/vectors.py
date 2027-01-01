@@ -23,6 +23,7 @@ class Vectors:
         import onnxruntime as ort
         from tokenizers import Tokenizer
 
+        ort.disable_telemetry_events()  # the runtime would report its use to its maker
         self.tokenizer = Tokenizer.from_file(str(Path(folder, "tokenizer.json")))
         self.tokenizer.no_padding()
         self.tokenizer.no_truncation()

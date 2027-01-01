@@ -214,12 +214,16 @@ SCHEMA = {
 }
 
 
+server = None  # the process of the language model while it runs
+
+
 @contextlib.contextmanager
 def writer():
-    server = next((HOME / "bin").rglob("llama-server.exe" if os.name == "nt" else "llama-server"))
+    global server
+    program = next((HOME / "bin").rglob("llama-server.exe" if os.name == "nt" else "llama-server"))
     with open(LOGS / "llama.log", "w") as out:
-        process = subprocess.Popen(
-            [server, "-m", LLM, "--host", "127.0.0.1", "--port", str(PORT), "-ngl", "0" if CPU else "99", "-c", "20480",
+        process = server = subprocess.Popen(
+            [program, "-m", LLM, "--host", "127.0.0.1", "--port", str(PORT), "-ngl", "0" if CPU else "99", "-c", "20480",
              "-np", "1", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--jinja", "--no-webui"],
             stdout=out, stderr=out, creationflags=QUIET,
         )
@@ -237,6 +241,7 @@ def writer():
     finally:
         process.terminate()
         process.wait(30)
+        server = None
 
 
 def ask(messages, schema=None, limit=900):
@@ -385,6 +390,9 @@ def work(todo, until):
                     if "memory" in repr(e).lower():
                         return log("stopped: the computer ran out of memory. Finished texts are kept.") or done
         ready = []
+        # Speech leaves a little behind on the graphics card. The texts wait on the disk for the next run.
+        if heard and not room(6, 4.5):
+            return done
         if heard:
             with writer():
                 for show, episode, id, draft in heard:
@@ -451,10 +459,8 @@ def push():
     log("sent", len(fresh), "episodes")
 
 
-def room():
-    """Whether the computer has memory to spare. Its owner's programs come first, so this waits if not."""
-    if os.name != "nt" or CPU:
-        return True
+def memory():
+    """Free memory, and what the system can still hand out, in GB."""
     import ctypes
 
     class Status(ctypes.Structure):
@@ -463,12 +469,42 @@ def room():
 
     status = Status(length=ctypes.sizeof(Status))
     ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status))
-    graphics = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
-                              capture_output=True, text=True, creationflags=QUIET).stdout
-    free, page, card = status.free / 2**30, status.free_page / 2**30, int(graphics.split()[0] or 0) / 1024
-    log(f"free memory {free:.1f} GB, to hand out {page:.1f} GB, graphics card {card:.1f} GB")
-    # Measured: a run takes about 4 GB of what the system can hand out. Less left over makes other programs fail.
-    return free > 2 and page > 7 and card > 5
+    return status.free / 2**30, status.free_page / 2**30
+
+
+def room(enough=7, graphics=5):
+    """Whether the computer has memory to spare. Its owner's programs come first, so this waits if not.
+
+    Measured: speech and summaries each take about 4 GB of what the system can hand out, one after the
+    other. When that runs out, other people's programs fail."""
+    if os.name != "nt" or CPU:
+        return True
+    free, page = memory()
+    spare = subprocess.run(["nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits"],
+                           capture_output=True, text=True, creationflags=QUIET).stdout
+    card = int((spare.split() or [0])[0]) / 1024
+    fits = free > 2 and page > enough and card > graphics
+    if not fits:
+        log(f"no room: free memory {free:.1f} GB, to hand out {page:.1f} GB, graphics card {card:.1f} GB")
+    return fits
+
+
+def guard():
+    """Gives all memory back at once when it gets short during a run. Finished texts are on the disk."""
+    import threading
+
+    def watch():
+        while True:
+            time.sleep(3)
+            page = memory()[1]
+            if page < 1.5:
+                log(f"gave up: only {page:.1f} GB could still be handed out. The next run goes on from here.")
+                if server:
+                    server.kill()
+                os._exit(0)
+
+    if os.name == "nt":
+        threading.Thread(target=watch, daemon=True).start()
 
 
 def modest():
@@ -521,11 +557,15 @@ def main():
             if args.command == "show":
                 data = get(f"shows/{args.id}")
                 items = [(data["show"], e) for e in data["episodes"][: args.n]]
+                if not room():
+                    return None
+                guard()
                 return work(waiting(items), time.time() + 86400)
             if args.first and sum(1 for _ in OUT.glob("*/*.json")) >= 200:
                 return
             if not room():
                 return log("not now: the computer needs its memory for other programs")
+            guard()
             until = time.time() + args.hours * 3600
             if args.until is not None:
                 now = time.localtime()
