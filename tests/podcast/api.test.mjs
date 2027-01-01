@@ -68,6 +68,16 @@ test('search matches Arabic characters and both digit sets, including inside a c
   assert.ok(a.items.at(-1).last >= b.items[0].last)
   assert.ok(!b.items.some((i) => a.items.some((j) => j.id === i.id)))
 })
+test('every language has playlists of its own shows by topic', async () => {
+  const home = await (await get('home?lang=es')).json()
+  assert.ok(home.playlists.length >= 8)
+  for (const { slug, size } of home.playlists) {
+    const found = await (await get('search?limit=48&list=' + slug)).json()
+    assert.equal(found.total, size)
+    assert.ok(found.items.every((s) => s.language === 'es' && s.genre === slug.slice(3) && !s.explicit))
+  }
+  assert.equal((await (await get('search?list=es-nothing')).json()).total, 0)
+})
 test('HTTP directory, offline detail and music fallback', async () => {
   const home = await (await get('home')).json()
   assert.equal(home.total, catalog.length)
@@ -93,6 +103,19 @@ test('feed parsing keeps playable unique enclosures and ignores entity declarati
   assert.equal(items[0].seconds, 3907)
   assert.equal(items[0].audio, 'https://cdn.example.org/voice?a=1&b=2')
   assert.equal(parseFeed('<!ENTITY test "unsafe">' + item).length, 0)
+})
+test('episode notes are short plain text without links and hosting lines', () => {
+  const item = (notes) =>
+    '<item><title>Salt</title><description>' + notes + '</description><enclosure type="audio/mpeg" url="https://cdn.example.org/a"/></item>'
+  const notes = (text) => parseFeed(item(text))[0].notes
+  assert.equal(
+    notes('<![CDATA[<p>Why the sea is salty &amp; what Ana&#39;s team found.</p><script>x()</script> https://example.org/x Hosted on Acast. See acast.com/privacy for more information.]]>'),
+    "Why the sea is salty & what Ana's team found.",
+  )
+  assert.equal(notes('&lt;p&gt;Escaped twice, as many feeds do it.&lt;/p&gt;'), 'Escaped twice, as many feeds do it.')
+  assert.equal(notes('Ep. 12'), undefined)
+  const long = notes('word '.repeat(400))
+  assert.ok(long.length <= 482 && long.endsWith(' …'))
 })
 const archive = (count) =>
   Array.from(

@@ -1,0 +1,7 @@
+faster-whisper==1.2.1
+onnxruntime==1.32.0
+tokenizers==0.23.3
+numpy
+requests
+nvidia-cublas-cu12; sys_platform == "win32"
+nvidia-cudnn-cu12>=9,<10; sys_platform == "win32"

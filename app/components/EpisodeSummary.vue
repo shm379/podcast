@@ -1,5 +1,6 @@
 <script setup>
 import { LoaderCircle, Sparkles } from 'lucide-vue-next'
+import { isInterface } from '../../shared/interface.mjs'
 import { mtCode, mtCodes, mtControl } from '../../shared/subtitles.mjs'
 import {
   canSummarize,
@@ -33,6 +34,15 @@ const share = computed(() => coverage(props.cues, props.duration))
 const whole = computed(() => share.value > 0.93)
 const readable = computed(() => !needsEnglish(props.source) || mtCodes.includes(mtCode(props.source)))
 const offered = canSummarize(globalThis.navigator)
+// One that was already made for everybody spares the download of the model.
+const { known, find, prepare } = useInsights()
+watch([known, () => props.track.show.id, language], ([, id, code]) => isInterface(code) && prepare(id, code), {
+  immediate: true,
+})
+const made = computed(() => {
+  const value = find(props.track.show, props.track.episode, language.value)?.summary
+  return value?.lead ? { lead: value.lead, points: value.points || [], part: 1 } : null
+})
 let job = 0,
   workers = []
 const message = computed(
@@ -45,14 +55,14 @@ const message = computed(
     })[stage.value],
 )
 watch(
-  key,
+  [key, made],
   () => {
     stop()
     issue.value = ''
     try {
-      summary.value = JSON.parse(localStorage.getItem(key.value))
+      summary.value = JSON.parse(localStorage.getItem(key.value)) || made.value
     } catch {
-      summary.value = null
+      summary.value = made.value
     }
   },
   { immediate: true },
@@ -179,7 +189,7 @@ async function start() {
 }
 </script>
 <template>
-  <section v-if="offered" class="sub-translate sub-summary" :aria-label="t('sumLabel')">
+  <section v-if="offered || summary" class="sub-translate sub-summary" :aria-label="t('sumLabel')">
     <template v-if="summary">
       <strong>{{
         summary.part < 1 ? t('sumPart', { n: num(Math.round(summary.part * 100)) }) : t('sumTitle')
@@ -196,6 +206,7 @@ async function start() {
       <LoaderCircle class="spin" />{{ message }} {{ percent(progress)
       }}<button @click="stop">{{ t('stop') }}</button>
     </div>
+    <template v-else-if="!offered" />
     <template v-else-if="!supported">
       <small
         >{{ t('sumNoGpu') }}</small

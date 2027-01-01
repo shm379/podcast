@@ -36,6 +36,32 @@ services:
       traefik.http.routers.nabucast-creators.service: nabupodcast@docker
       traefik.http.routers.nabucast-creators.middlewares: nabucast-creators
       traefik.http.middlewares.nabucast-creators.replacepath.path: /
+  # Summaries and the search inside episodes. Without deliveries from library/pipeline.py it answers that
+  # it has no episodes, and the site hides both. The model: see library/Dockerfile.
+  library:
+    build: library
+    image: nabucast-library:${NABUCAST_RELEASE:-local}
+    restart: unless-stopped
+    read_only: true
+    init: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 1100m
+    cpus: 2
+    volumes:
+      - ${NABUCAST_LIBRARY:-/opt/nabucast/library}/data:/data:ro
+      - ${NABUCAST_LIBRARY:-/opt/nabucast/library}/model:/model:ro
+    networks: [coolify]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: coolify
+      traefik.http.services.nabucast-library.loadbalancer.server.port: "3000"
+      traefik.http.routers.nabucast-library.entrypoints: https
+      traefik.http.routers.nabucast-library.tls: "true"
+      traefik.http.routers.nabucast-library.service: nabucast-library
+      traefik.http.routers.nabucast-library.priority: "170"
+      traefik.http.routers.nabucast-library.rule: Host(`cast.nabuxai.com`) && PathPrefix(`/api/library/`)
 networks:
   coolify:
     external: true

@@ -86,6 +86,24 @@ export function trim(pcm, edge = sampleRate * 0.04) {
   while (to > from && Math.abs(pcm[to - 1]) < 0.008) to--
   return pcm.subarray(Math.max(0, from - edge), Math.min(pcm.length, to + edge))
 }
+// Brings every line to the same loudness, near that of a broadcast, whatever the voice made of it.
+export function level(pcm, target = 0.16) {
+  let sum = 0,
+    count = 0,
+    peak = 0
+  for (const x of pcm) {
+    const size = Math.abs(x)
+    if (size > peak) peak = size
+    // Pauses say nothing about how loud somebody speaks.
+    if (size > 0.01) {
+      sum += x * x
+      count++
+    }
+  }
+  if (!count) return pcm
+  const gain = Math.min(target / Math.sqrt(sum / count), 5, 1.4 / peak)
+  return pcm.map((x) => x * gain)
+}
 // Shortens speech without raising its pitch: overlapping windows are taken at wider steps, each moved
 // to where it continues the previous one best (WSOLA).
 export function faster(pcm, speed) {

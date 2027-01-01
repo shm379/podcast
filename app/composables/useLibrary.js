@@ -83,7 +83,8 @@ export function useLibrary() {
   }
   function step(direction) {
     const next = queue.value[idx.value + direction]
-    if (next) play(track.value.show, next, queue.value)
+    // A playlist holds episodes of several podcasts, each with its own.
+    if (next) play(next.show || track.value.show, next, queue.value)
   }
   function seek(t) {
     position.value = audio.value.currentTime = Math.max(0, Math.min(length.value || Infinity, t))

@@ -63,8 +63,19 @@ createServer(async (req, res) => {
       options.body = Buffer.concat(chunks)
     }
     const response = await worker.fetch(new Request(origin + req.url, options), env)
-    res.writeHead(response.status, Object.fromEntries(response.headers))
-    if (response.body) Readable.fromWeb(response.body).pipe(res)
+    const headers = Object.fromEntries(response.headers)
+    let { body } = response
+    // Files come compressed from the bundle. Answers of the API do not, and a long archive is large.
+    if (body && /json/.test(headers['content-type']) && !headers['content-encoding']) {
+      headers.vary = 'accept-encoding'
+      if (/\bgzip\b/.test(req.headers['accept-encoding'] || '')) {
+        headers['content-encoding'] = 'gzip'
+        delete headers['content-length']
+        body = body.pipeThrough(new CompressionStream('gzip'))
+      }
+    }
+    res.writeHead(response.status, headers)
+    if (body) Readable.fromWeb(body).pipe(res)
     else res.end()
   } catch {
     res.writeHead(500).end()
