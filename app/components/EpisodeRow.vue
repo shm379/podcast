@@ -11,11 +11,11 @@ const props = defineProps({
 })
 defineEmits(['play', 'save'])
 const { lang, t, num } = useLanguage()
-const { ready, prepare, find, inScope, toggleScope } = useInsights()
+const { known, ready, prepare, find, inScope, toggleScope } = useInsights()
 const open = ref(false)
 const date = (seconds) =>
   new Date(1000 * seconds).toLocaleDateString(numberLocale(lang.value), { month: 'long', year: 'numeric', day: 'numeric' })
-watch([ready, lang, () => props.show?.id], () => prepare(props.show?.id), { immediate: true })
+watch([known, lang, () => props.show?.id], () => prepare(props.show?.id), { immediate: true })
 const insight = computed(() => find(props.show, props.episode))
 const line = computed(() => insight.value?.summary.lead || props.episode.notes)
 </script>
@@ -60,6 +60,7 @@ const line = computed(() => insight.value?.summary.lead || props.episode.notes)
           </p>
           <small>{{ t('summaryNote') }}</small>
           <button
+            v-if="ready"
             :aria-pressed="inScope(insight.id)"
             @click="toggleScope({ id: insight.id, kind: 'episode', name: episode.title })"
           >

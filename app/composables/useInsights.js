@@ -54,6 +54,8 @@ export function useInsights() {
   const toggleScope = (item) => {
     scope.value = inScope(item.id) ? scope.value.filter((s) => s.id !== item.id) : [...scope.value, item].slice(-60)
   }
-  shared = { ready: computed(() => !!status.value), status, prepare, keep, find, scope, inScope, toggleScope }
+  // A search through a handful of episodes only disappoints, so it opens when there is something to find.
+  const ready = computed(() => status.value?.episodes >= 20)
+  shared = { known: computed(() => !!status.value), ready, status, prepare, keep, find, scope, inScope, toggleScope }
   return shared
 }

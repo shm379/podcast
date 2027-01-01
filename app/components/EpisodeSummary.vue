@@ -35,8 +35,8 @@ const whole = computed(() => share.value > 0.93)
 const readable = computed(() => !needsEnglish(props.source) || mtCodes.includes(mtCode(props.source)))
 const offered = canSummarize(globalThis.navigator)
 // One that was already made for everybody spares the download of the model.
-const { ready, find, prepare } = useInsights()
-watch([ready, () => props.track.show.id, language], ([, id, code]) => isInterface(code) && prepare(id, code), {
+const { known, find, prepare } = useInsights()
+watch([known, () => props.track.show.id, language], ([, id, code]) => isInterface(code) && prepare(id, code), {
   immediate: true,
 })
 const made = computed(() => {

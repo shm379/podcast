@@ -382,6 +382,8 @@ def work(todo, until):
                     heard.append((show, episode, id, draft))
                 except Exception as e:
                     fail(show, id, e)
+                    if "memory" in repr(e).lower():
+                        return log("stopped: the computer ran out of memory. Finished texts are kept.") or done
         ready = []
         if heard:
             with writer():
@@ -465,7 +467,8 @@ def room():
                               capture_output=True, text=True, creationflags=QUIET).stdout
     free, page, card = status.free / 2**30, status.free_page / 2**30, int(graphics.split()[0] or 0) / 1024
     log(f"free memory {free:.1f} GB, to hand out {page:.1f} GB, graphics card {card:.1f} GB")
-    return free > 3 and page > 9 and card > 5
+    # Measured: a run takes about 4 GB of what the system can hand out. Less left over makes other programs fail.
+    return free > 2 and page > 7 and card > 5
 
 
 def modest():

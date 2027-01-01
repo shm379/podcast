@@ -60,6 +60,21 @@ The listener chooses whether the line over the player shows the original, the tr
 
 Desktop Chrome and Edge also open the window when the listener moves to another tab and close it on return. The browser decides: the page must be HTTPS, the episode must be audible, and the listener must allow the site when asked. The caption panel has a switch for this.
 
+## Episode library: summaries and search
+
+`library/pipeline.py` runs on a home computer with an NVIDIA card (8 GB is enough). For the top podcasts of the eight interface languages it takes the newest episodes first and, for each one:
+
+1. writes the speech down with Whisper large-v3-turbo (MIT),
+2. lets Gemma 4 E4B (Apache 2.0) write a summary in all eight languages,
+3. turns passages of about half a minute into vectors with multilingual-e5-base (MIT),
+4. sends the result to the server over SSH.
+
+On an RTX 3070 an episode of 21 minutes takes about 80 seconds, so a night covers some 200 episodes. The whole directory has 2.9 million, which one computer would need years for: `SHOWS`, `DEPTH` and `SKIPPED` at the top of the file decide what is taken. News, music and recitations are left out.
+
+Set it up on Windows with `library\install.ps1` (needs git, uv, ffmpeg and an SSH entry named `nabux`). It adds two scheduled tasks: one for every night and one that fills the library once after the next start of the computer. A run begins only when 7 GB of memory can still be handed out, so it never pushes other programs out. The log is `logs\pipeline.log`.
+
+`library/server.py` serves `/api/library/`: summaries, the newest episodes and the search. It needs no database: all vectors stay in memory (about 50 KB for an episode). Full transcripts are the publishers' words. They stay on the server, and an answer shows only a short piece with the minute it was said. Questions are not logged. The site opens the search once 20 episodes are there.
+
 ## Episode summary
 
 On a computer, a listener can ask for a short summary of the episode once it has a transcript. A separate worker runs [LFM2.5-1.2B](https://huggingface.co/LiquidAI) through [Transformers.js](https://github.com/huggingface/transformers.js) on the device, from a pinned revision (about 800 MB at first use). It needs WebGPU. Phones, tablets and devices that report 4 GB of memory or less do not show it: the smaller LFM2.5-350M got facts wrong in tests. The transcript stays on the device. The model does not read Persian, so TinyTranslate turns such a transcript into English first and the summary into the caption language after. LFM2.5 has its own [LFM Open License 1.0](https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct-ONNX/blob/main/LICENSE), which allows commercial use free of charge below 10 million USD of yearly revenue. A summary can contain mistakes.
