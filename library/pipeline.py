@@ -42,8 +42,8 @@ LONGEST = 3 * 3600
 BATCH = 8  # episodes per round: speech, then summaries, then vectors, so one model is loaded at a time
 OUT, WORK, LOGS, MODELS = (HOME / name for name in ("out", "work", "logs", "models"))
 LLM = MODELS / "llm" / "gemma-4-E4B-it-qat-UD-Q4_K_XL.gguf"
-VECTORS = MODELS / "harrier-270m"
 PORT = 18231
+QUIET = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # no black windows on the desktop
 
 
 def log(*parts):
@@ -161,13 +161,27 @@ def ears():
         gc.collect()
 
 
+def decode(path):
+    """The sound as the engine wants it. ffmpeg reads every format that publishers use."""
+    import numpy as np
+
+    result = subprocess.run(
+        ["ffmpeg", "-nostdin", "-v", "error", "-i", path, "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-f", "s16le", "-"],
+        capture_output=True, creationflags=QUIET)
+    if len(result.stdout) < 32000 * 30:
+        raise ValueError("no sound: " + result.stderr.decode(errors="replace")[-150:])
+    return np.frombuffer(result.stdout, np.int16).astype(np.float32) / 32768
+
+
 def transcribe(model, path, language):
-    segments, info = model.transcribe(
-        str(path), language=language, batch_size=8, vad_filter=True, without_timestamps=False,
+    sound = decode(path)
+    seconds = len(sound) / 16000
+    if seconds > LONGEST:
+        raise ValueError("longer than three hours")
+    segments, _ = model.transcribe(
+        sound, language=language, batch_size=8, vad_filter=True, without_timestamps=False,
         condition_on_previous_text=False, beam_size=3,
     )
-    if info.duration > LONGEST:
-        raise ValueError("longer than three hours")
     rows, last = [], ""
     for s in segments:
         text = s.text.strip()
@@ -175,7 +189,7 @@ def transcribe(model, path, language):
         if text and text != last and s.no_speech_prob < 0.85:
             rows.append([round(s.start, 1), round(s.end, 1), text])
         last = text
-    return rows, info.duration
+    return rows, seconds
 
 
 # --- Summaries --------------------------------------------------------------------------------------
@@ -198,7 +212,7 @@ def writer():
         process = subprocess.Popen(
             [server, "-m", LLM, "--host", "127.0.0.1", "--port", str(PORT), "-ngl", "99", "-c", "20480",
              "-np", "1", "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0", "--jinja", "--no-webui"],
-            stdout=out, stderr=out, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            stdout=out, stderr=out, creationflags=QUIET,
         )
     import requests
 
@@ -321,36 +335,6 @@ def passages(rows, size=420):
     return [p for p in out if len(p[1]) > 25]
 
 
-class Vectors:
-    def __init__(self):
-        import onnxruntime as ort
-        from tokenizers import Tokenizer
-
-        self.tokenizer = Tokenizer.from_file(str(VECTORS / "tokenizer.json"))
-        options = ort.SessionOptions()
-        options.intra_op_num_threads = 6
-        self.session = ort.InferenceSession(
-            str(VECTORS / "onnx" / "model_quantized.onnx"), options, providers=["CPUExecutionProvider"])
-        self.names = {i.name for i in self.session.get_inputs()}
-
-    def __call__(self, texts):
-        """Unit vectors as signed bytes, the same way the site's server makes the one of a question."""
-        import numpy as np
-
-        out = []
-        for i in range(0, len(texts), 16):
-            ids = [self.tokenizer.encode(t[:2000]).ids[:512] for t in texts[i:i + 16]]
-            width = max(map(len, ids))
-            # Padding goes to the left, so the last place always holds the last word.
-            feed = {
-                "input_ids": np.array([[0] * (width - len(x)) + x for x in ids], dtype=np.int64),
-                "attention_mask": np.array([[0] * (width - len(x)) + [1] * len(x) for x in ids], dtype=np.int64),
-            }
-            result = self.session.run(["sentence_embedding"], {k: v for k, v in feed.items() if k in self.names})[0]
-            out.append(result / np.linalg.norm(result, axis=1, keepdims=True))
-        return np.clip(np.rint(np.concatenate(out) * 127 * 4), -127, 127).astype(np.int8)
-
-
 # --- The whole way ----------------------------------------------------------------------------------
 
 
@@ -401,14 +385,17 @@ def work(todo, until):
                     except Exception as e:
                         fail(show, id, e)
         if ready:
-            vectors = Vectors()
+            from vectors import Vectors
+
+            vectors = Vectors(MODELS / "e5-base")
             for show, episode, id, draft, text, summary in ready:
                 rows = passages(text["rows"])
                 folder = OUT / str(show["id"])
                 folder.mkdir(parents=True, exist_ok=True)
-                (folder / f"{id}.bin").write_bytes(vectors([r[1] for r in rows]).tobytes())
+                (folder / f"{id}.bin").write_bytes(vectors.passages([r[1] for r in rows], show["language"]).tobytes())
                 save(folder / f"{id}.json", {
-                    "id": id, "show": show["id"], "language": show["language"], "title": episode["title"],
+                    "id": id, "show": show["id"], "name": show["title"], "language": show["language"],
+                    "title": episode["title"],
                     "date": episode["date"], "seconds": round(text["seconds"]), "audio": episode["audio"],
                     "summary": summary, "passages": rows, "made": int(time.time()),
                 })
@@ -446,7 +433,7 @@ def push():
                "mv data/mark.part data/mark")
     with open(pack, "rb") as f:
         subprocess.run(["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=20", HOST, command],
-                       stdin=f, check=True, timeout=900, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                       stdin=f, check=True, timeout=900, creationflags=QUIET)
     pack.unlink()
     with open(mark, "a") as f:
         f.write("".join(p.stem + "\n" for p in fresh))
