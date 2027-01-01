@@ -20,10 +20,10 @@ SCALE = 127 * 4
 
 class Vectors:
     def __init__(self, folder, threads=None):
+        os.environ["ORT_DISABLE_TELEMETRY"] = "1"  # the runtime would report its use to its maker
         import onnxruntime as ort
         from tokenizers import Tokenizer
 
-        ort.disable_telemetry_events()  # the runtime would report its use to its maker
         self.tokenizer = Tokenizer.from_file(str(Path(folder, "tokenizer.json")))
         self.tokenizer.no_padding()
         self.tokenizer.no_truncation()
