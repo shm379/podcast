@@ -112,16 +112,16 @@ const globalPicks = computed(() =>
 const collections = computed(() => listsFor(lang.value))
 const playlists = computed(() => (home.value?.playlists || []).map((l) => ({ ...topicList(l.slug), ...l })))
 // The newest episode of each podcast in one language that has been written down, as one playlist.
-const { ready: insideReady, inScope, toggleScope, keep: keepInsight } = useInsights()
+const { ready: insideReady, inScope, toggleScope } = useInsights()
 const mix = shallowRef([])
 async function loadMix() {
+  const code = lang.value
   const spoken = (route.value === 'mix' && param.value) || lang.value
   if (!insideReady.value || !['', 'mix'].includes(route.value)) return
   try {
-    const { episodes } = await library('recent', { lang: lang.value, spoken })
+    const { episodes } = await library('recent', { lang: code, spoken })
     const shows = episodes.length ? await api('saved?ids=' + episodes.map((e) => e.show).join(',')) : []
     if (spoken !== ((route.value === 'mix' && param.value) || lang.value)) return
-    episodes.forEach(keepInsight)
     mix.value = episodes
       .map((episode) => ({ episode: { ...episode, show: undefined }, show: shows.find((s) => s.id === episode.show) }))
       .filter((row) => row.show)
@@ -129,8 +129,14 @@ async function loadMix() {
     mix.value = []
   }
 }
-const playMix = (row = mix.value[0]) =>
-  play(row.show, row.episode, mix.value.map(({ show, episode }) => ({ ...episode, show })))
+function playMix(row) {
+  const all = mix.value.map(({ show, episode }) => ({ ...episode, show }))
+  const { show, episode } = row || mix.value[0]
+  if (track.value?.episode.audio !== episode.audio) return play(show, episode, all)
+  // It is playing already, started from somewhere else: now the rest of the playlist follows it.
+  queue.value = all
+  if (row || audio.value.paused) toggle()
+}
 const ask = (question) => go('inside/' + escapePart(question.trim()))
 function playAt(show, episode, at) {
   if (track.value?.episode.audio !== episode.audio) play(show, { ...episode, show: undefined })

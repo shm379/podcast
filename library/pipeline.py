@@ -25,7 +25,9 @@ import time
 import traceback
 from pathlib import Path
 
-HOME = Path(os.environ.get("NABUCAST_HOME", r"D:\NabuCast"))
+# The folder with the models and results: `--home`, NABUCAST_HOME, or this one.
+HOME = Path(sys.argv[sys.argv.index("--home") + 1] if "--home" in sys.argv[:-1]
+            else os.environ.get("NABUCAST_HOME", r"D:\NabuCast"))
 SITE = os.environ.get("NABUCAST_SITE", "https://cast.nabuxai.com")
 HOST = os.environ.get("NABUCAST_SSH", "nabux")
 REMOTE = os.environ.get("NABUCAST_REMOTE", "/opt/nabucast/library")
@@ -162,6 +164,8 @@ def ears():
     try:
         yield BatchedInferencePipeline(model)
     finally:
+        # Whoever still holds the pipeline, the graphics card is free for the next model.
+        model.model.unload_model()
         del model
         gc.collect()
 
@@ -493,6 +497,7 @@ def alone():
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--home", help="the folder with the models and results")
     commands = parser.add_subparsers(dest="command", required=True)
     run = commands.add_parser("run")
     run.add_argument("--hours", type=float, default=4)

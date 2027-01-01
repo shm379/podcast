@@ -22,17 +22,18 @@ export function useInsights() {
     .then((s) => (status.value = s.episodes ? s : null))
     .catch(() => {})
 
-  // Fetches what is known about the episodes of a show, once for each language.
-  function prepare(show) {
-    const key = lang.value + show
+  // Fetches what is known about the episodes of a show, once for each language. The answer is kept under
+  // the language it was asked in, which may not be the one on screen any more.
+  function prepare(show, language = lang.value) {
+    const key = language + show
     if (!status.value || !show || asked.has(key)) return
     asked.add(key)
-    library('shows/' + show, { lang: lang.value })
-      .then((data) => data.episodes.forEach(keep))
+    library('shows/' + show, { lang: language })
+      .then((data) => data.episodes.forEach((e) => keep(e, language)))
       .catch(() => asked.delete(key))
   }
-  const keep = (e) => episodes.set(lang.value + keyOf(e.show, e), e)
-  const find = (show, episode) => episodes.get(lang.value + keyOf(show?.id, episode))
+  const keep = (e, language) => episodes.set(language + keyOf(e.show, e), e)
+  const find = (show, episode, language = lang.value) => episodes.get(language + keyOf(show?.id, episode))
 
   // Where to search: whole podcasts and single episodes, or everything when the list is empty.
   let kept

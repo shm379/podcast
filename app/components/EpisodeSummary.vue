@@ -1,5 +1,6 @@
 <script setup>
 import { LoaderCircle, Sparkles } from 'lucide-vue-next'
+import { isInterface } from '../../shared/interface.mjs'
 import { mtCode, mtCodes, mtControl } from '../../shared/subtitles.mjs'
 import {
   canSummarize,
@@ -34,10 +35,12 @@ const whole = computed(() => share.value > 0.93)
 const readable = computed(() => !needsEnglish(props.source) || mtCodes.includes(mtCode(props.source)))
 const offered = canSummarize(globalThis.navigator)
 // One that was already made for everybody spares the download of the model.
-const { find, prepare } = useInsights()
-watch(() => props.track.show.id, (id) => prepare(id), { immediate: true })
+const { ready, find, prepare } = useInsights()
+watch([ready, () => props.track.show.id, language], ([, id, code]) => isInterface(code) && prepare(id, code), {
+  immediate: true,
+})
 const made = computed(() => {
-  const value = find(props.track.show, props.track.episode)?.summary
+  const value = find(props.track.show, props.track.episode, language.value)?.summary
   return value?.lead ? { lead: value.lead, points: value.points || [], part: 1 } : null
 })
 let job = 0,

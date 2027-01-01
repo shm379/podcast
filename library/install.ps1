@@ -17,7 +17,7 @@ if (-not (Get-ChildItem "$Root\bin" -Recurse -Filter llama-server.exe)) {
   }
 }
 function Add-Task($name, $arguments, $trigger, $about) {
-  $action = New-ScheduledTaskAction -Execute "$Root\venv\Scripts\pythonw.exe" -Argument "`"$PSScriptRoot\pipeline.py`" $arguments" -WorkingDirectory $Root
+  $action = New-ScheduledTaskAction -Execute "$Root\venv\Scripts\pythonw.exe" -Argument "`"$PSScriptRoot\pipeline.py`" --home `"$Root`" $arguments" -WorkingDirectory $Root
   $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 8) -AllowStartIfOnBatteries
   Register-ScheduledTask -TaskName $name -Action $action -Trigger $trigger -Settings $settings -Description $about -Force | Out-Null
 }

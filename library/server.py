@@ -34,58 +34,67 @@ def letters(text):
     return text.translate(str.maketrans("يىكةأإآ", "ییکهااا"))
 
 
+class Shelf:
+    """All that was read at one moment. A request works with one of these from start to end."""
+
+    def __init__(self, episodes, blocks):
+        self.episodes = episodes
+        self.vectors = np.concatenate(blocks) if blocks else np.zeros((0, SIZE), np.int8)
+        self.owner = np.repeat(np.arange(len(blocks), dtype=np.int32), [len(b) for b in blocks])
+        self.first = np.cumsum([0] + [len(b) for b in blocks])
+        self.by_show = {}
+        for n, episode in enumerate(episodes):
+            self.by_show.setdefault(episode["show"], []).append(n)
+
+
 class Library:
     def __init__(self, folder):
         self.folder, self.mark, self.lock = Path(folder), None, threading.Lock()
-        self.episodes, self.vectors, self.owner, self.by_show, self.by_id = [], None, None, {}, {}
+        self.shelf = Shelf([], [])
         self.load()
 
-    def refresh(self):
-        mark = self.folder / "mark"
-        now = mark.stat().st_mtime_ns if mark.exists() else None
-        if now != self.mark and self.lock.acquire(blocking=False):
+    def now(self):
+        """The newest state. Only the first request after a delivery waits for the files to be read."""
+        if self.stamp() != self.mark and self.lock.acquire(blocking=False):
             try:
                 self.load()
             finally:
                 self.lock.release()
+        return self.shelf
+
+    def stamp(self):
+        try:
+            return (self.folder / "mark").stat().st_mtime_ns
+        except OSError:
+            return None
 
     def load(self):
-        mark = self.folder / "mark"
-        self.mark = mark.stat().st_mtime_ns if mark.exists() else None
-        known = {e["id"]: e for e in self.episodes}
+        self.mark = self.stamp()
+        known = {e["id"]: e for e in self.shelf.episodes}
         found = []
         for path in self.folder.glob("*/*.json"):
             try:
+                changed = path.stat().st_mtime_ns
                 value = known.get(path.stem)
-                if not value or value["made"] != int(path.stat().st_mtime):
+                if not value or value["changed"] != changed:
                     value = json.loads(path.read_text(encoding="utf-8"))
-                    value["starts"] = [row[0] for row in value.pop("passages")]
-                    value["made"] = int(path.stat().st_mtime)
-                    value["path"] = path
+                    value["size"] = len(value.pop("passages"))
+                    value.update(changed=changed, path=path)
                 found.append(value)
             except (ValueError, KeyError, OSError) as error:
                 print("skipped", path.name, repr(error)[:100], flush=True)
         found.sort(key=lambda e: -e["date"])
-        episodes, blocks, owner = [], [], []
+        episodes, blocks = [], []
         for value in found[:MOST]:
             try:
                 block = np.fromfile(value["path"].with_suffix(".bin"), np.int8).reshape(-1, SIZE)
             except (ValueError, OSError):
                 continue
-            if len(block) != len(value["starts"]):
-                continue
-            owner.append(np.full(len(block), len(episodes), np.int32))
-            blocks.append(block)
-            episodes.append(value)
-        by_show = {}
-        for n, value in enumerate(episodes):
-            by_show.setdefault(value["show"], []).append(n)
-        # Swapped in together, so a request in between sees either all of the old or all of the new.
-        self.vectors = np.concatenate(blocks) if blocks else np.zeros((0, SIZE), np.int8)
-        self.owner = np.concatenate(owner) if owner else np.zeros(0, np.int32)
-        self.episodes, self.by_show = episodes, by_show
-        self.by_id = {e["id"]: n for n, e in enumerate(episodes)}
-        print("library:", len(episodes), "episodes,", len(self.vectors), "passages", flush=True)
+            if len(block) and len(block) == value["size"]:
+                blocks.append(block)
+                episodes.append(value)
+        self.shelf = Shelf(episodes, blocks)
+        print("library:", len(episodes), "episodes,", len(self.shelf.vectors), "passages", flush=True)
 
     def card(self, episode, language, whole=True):
         summary = episode["summary"].get(language) or episode["summary"].get("en") or {}
@@ -97,8 +106,8 @@ class Library:
     def text(self, episode):
         return json.loads(episode["path"].read_text(encoding="utf-8"))["passages"]
 
-    def search(self, question, vector, language, shows, ids, spoken):
-        episodes, vectors, owner = self.episodes, self.vectors, self.owner
+    def search(self, shelf, question, vector, language, shows, ids, spoken):
+        episodes, vectors, owner = shelf.episodes, shelf.vectors, shelf.owner
         if shows or ids or spoken:
             allowed = np.array([
                 (not (shows or ids) or e["show"] in shows or e["id"] in ids) and (not spoken or e["language"] == spoken)
@@ -120,8 +129,7 @@ class Library:
             n = int(owner[row])
             if n not in texts:
                 texts[n] = self.text(episodes[n])
-            place = row - int(np.searchsorted(owner, n))
-            start, text = texts[n][place]
+            start, text = texts[n][row - int(shelf.first[n])]
             plain = letters(text)
             share = sum(w in plain for w in words) / len(words) if words else 0
             hits.append((points[row] + 0.12 * share, n, start, text))
@@ -191,25 +199,25 @@ def numbers(value, most=60):
 
 
 def answer(path, ask, who):
-    library.refresh()
+    shelf = library.now()
     get = lambda name, most=40: ask.get(name, [""])[0][:most]
     language = get("lang") if get("lang") in LANGUAGES else "en"
     if path == "/api/library/status":
         spoken = {}
-        for e in library.episodes:
+        for e in shelf.episodes:
             spoken[e["language"]] = spoken.get(e["language"], 0) + 1
-        return 200, {"episodes": len(library.episodes), "shows": len(library.by_show), "languages": spoken}, 60
+        return 200, {"episodes": len(shelf.episodes), "shows": len(shelf.by_show), "languages": spoken}, 60
     if path == "/api/library/shows":
-        rows = [(library.episodes[n[0]], len(n)) for n in library.by_show.values()]
+        rows = [(shelf.episodes[n[0]], len(n)) for n in shelf.by_show.values()]
         return 200, {"shows": [{"id": e["show"], "name": e["name"], "language": e["language"], "count": count}
                                for e, count in sorted(rows, key=lambda r: r[0]["name"].lower())]}, 300
     show = re.fullmatch(r"/api/library/shows/(\d{1,12})", path)
     if show:
-        rows = library.by_show.get(int(show[1]), [])
-        return 200, {"episodes": [library.card(library.episodes[n], language) for n in rows]}, 300
+        rows = shelf.by_show.get(int(show[1]), [])
+        return 200, {"episodes": [library.card(shelf.episodes[n], language) for n in rows]}, 300
     if path == "/api/library/recent":
         spoken, shows, out = get("spoken", 3), set(), []
-        for e in library.episodes:
+        for e in shelf.episodes:
             if (not spoken or e["language"] == spoken) and e["show"] not in shows:
                 shows.add(e["show"])
                 out.append(library.card(e, language, whole=False))
@@ -223,8 +231,8 @@ def answer(path, ask, who):
         if not limit.ok(who):
             return 429, {"error": "Too many questions. Try again in a minute."}, 0
         ids = {x for x in get("episodes", 2000).split(",") if re.fullmatch(r"[0-9a-f]{16}", x)}
-        found = library.search(question, vector_of(question), language, numbers(get("shows", 800)), ids, get("spoken", 3))
-        return 200, {"results": found, "episodes": len(library.episodes)}, 60
+        found = library.search(shelf, question, vector_of(question), language, numbers(get("shows", 800)), ids, get("spoken", 3))
+        return 200, {"results": found, "episodes": len(shelf.episodes)}, 60
     return 404, {"error": "Not found"}, 0
 
 
